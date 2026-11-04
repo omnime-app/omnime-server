@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster.swap;
 
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.check.ConditionViolation;
 import com.jaeychoi.omnime.support.common.DomainException;
 
@@ -12,13 +13,20 @@ import com.jaeychoi.omnime.support.common.DomainException;
 public class RosterSwapBreaksConditionsException extends DomainException {
 
     private final List<ConditionViolation> violations;
+    private final MemberAccounts accounts;
 
-    public RosterSwapBreaksConditionsException(List<ConditionViolation> violations) {
+    /** @param accounts 어김의 사람(근무 멤버 번호)을 응답에 회원 번호로 싣는 짝 */
+    public RosterSwapBreaksConditionsException(List<ConditionViolation> violations, MemberAccounts accounts) {
         super("the swap breaks " + violations.size() + " hard conditions");
         this.violations = List.copyOf(violations);
+        this.accounts = accounts;
     }
 
     public List<ConditionViolation> violations() {
         return violations;
+    }
+
+    public MemberAccounts accounts() {
+        return accounts;
     }
 }

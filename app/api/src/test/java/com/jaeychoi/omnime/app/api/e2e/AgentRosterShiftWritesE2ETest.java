@@ -198,9 +198,9 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
                 shift);
         jdbc.update(
                 """
-                INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, schedule_id,
+                INSERT INTO roster_cells (id, roster_id, member_id, work_date, shift_type_id, position_id, origin, schedule_id,
                                           retired_at, created_at, updated_at)
-                SELECT gen_random_uuid(), roster_id, user_id, work_date, shift_type_id, position_id, origin, ?, now(), now(), now()
+                SELECT gen_random_uuid(), roster_id, member_id, work_date, shift_type_id, position_id, origin, ?, now(), now(), now()
                   FROM roster_cells WHERE schedule_id = ?
                 """,
                 later,

@@ -15,15 +15,15 @@ import java.util.UUID;
  * @param submittedAt 마지막으로 보낸 때. 보낸 적이 없으면 비어 있다
  */
 public record MemberRequest(
-        UUID userId, List<RequestDay> days, Integer desiredShiftCount, String note, Instant submittedAt) {
+        UUID memberId, List<RequestDay> days, Integer desiredShiftCount, String note, Instant submittedAt) {
 
     public MemberRequest {
         days = List.copyOf(days == null ? List.of() : days);
     }
 
     /** 아직 보내지 않은 사람 — 모든 날이 괜찮다. */
-    public static MemberRequest empty(UUID userId) {
-        return new MemberRequest(userId, List.of(), null, null, null);
+    public static MemberRequest empty(UUID memberId) {
+        return new MemberRequest(memberId, List.of(), null, null, null);
     }
 
     public boolean submitted() {

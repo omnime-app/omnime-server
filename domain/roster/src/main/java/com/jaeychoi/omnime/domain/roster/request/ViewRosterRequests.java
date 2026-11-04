@@ -1,6 +1,7 @@
 package com.jaeychoi.omnime.domain.roster.request;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
@@ -30,22 +31,27 @@ public class ViewRosterRequests {
         RosterSnapshot snapshot = ownerSnapshot(userId, rosterId);
         SubmittedRequests received = requests.all(rosterId);
         Roster roster = snapshot.roster();
+        List<RosterMember> working =
+                snapshot.members().stream().filter(member -> !member.left()).toList();
         return new RequestStatus(
                 roster,
                 roster.acceptingRequests(clock.instant()),
-                snapshot.members().stream()
-                        .filter(member -> !member.left())
-                        .map(RosterMember::userId)
+                working.stream()
+                        .map(RosterMember::memberId)
                         .map(memberId -> received.of(memberId).orElse(MemberRequest.empty(memberId)))
-                        .toList());
+                        .toList(),
+                working);
     }
 
-    /** @throws InvalidRosterException 그 사람이 이 근무표의 근무할 멤버가 아니다 */
-    public MemberRequest of(UUID userId, UUID rosterId, UUID memberId) {
+    /**
+     * @param targetUserId 볼 사람의 회원 번호
+     * @throws InvalidRosterException 그 사람이 이 근무표의 근무할 멤버가 아니다
+     */
+    public MemberRequest of(UUID userId, UUID rosterId, UUID targetUserId) {
         RosterSnapshot snapshot = ownerSnapshot(userId, rosterId);
-        if (snapshot.members().stream().noneMatch(member -> member.userId().equals(memberId))) {
-            throw new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster");
-        }
+        UUID memberId = snapshot.memberOf(targetUserId)
+                .map(RosterMember::memberId)
+                .orElseThrow(() -> new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster"));
         return requests.find(rosterId, memberId).orElse(MemberRequest.empty(memberId));
     }
 

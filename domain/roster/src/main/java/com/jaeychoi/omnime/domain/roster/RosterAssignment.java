@@ -10,12 +10,13 @@ import java.util.UUID;
  * 여전히 경고·게시 확인 수에 든다. 경고를 허용됨으로 바꾸는 것은 이번만 허용({@code /assignments/waivers})뿐이다 — 칠하기로는 정할 수
  * 없다.
  *
+ * @param memberId 칸의 주인 — 근무 멤버 번호(회원 번호가 아니다, {@link RosterMember})
  * @param positionId 포지션 없는 근무 규칙이면 비어 있다
  * @param waived 이번만 허용 — 이 칸이 든 조건 어김은 "허용됨"으로 보이고 게시 확인 수에서 빠진다
  * @param forced 조건 무시하고 추가 — 칸에 "조건 어김" 표시만 남는다
  */
 public record RosterAssignment(
-        UUID userId,
+        UUID memberId,
         LocalDate date,
         String shiftId,
         String positionId,
@@ -25,23 +26,23 @@ public record RosterAssignment(
 
     /** 조건 무시 표시가 없는 칸. */
     public RosterAssignment(
-            UUID userId, LocalDate date, String shiftId, String positionId, AssignmentOrigin origin, boolean waived) {
-        this(userId, date, shiftId, positionId, origin, waived, false);
+            UUID memberId, LocalDate date, String shiftId, String positionId, AssignmentOrigin origin, boolean waived) {
+        this(memberId, date, shiftId, positionId, origin, waived, false);
     }
 
-    public static RosterAssignment manual(UUID userId, LocalDate date, String shiftId, String positionId) {
-        return new RosterAssignment(userId, date, shiftId, positionId, AssignmentOrigin.MANUAL, false, false);
+    public static RosterAssignment manual(UUID memberId, LocalDate date, String shiftId, String positionId) {
+        return new RosterAssignment(memberId, date, shiftId, positionId, AssignmentOrigin.MANUAL, false, false);
     }
 
     public CellKey key() {
-        return new CellKey(userId, date, shiftId);
+        return new CellKey(memberId, date, shiftId);
     }
 
     public RosterAssignment withWaived(boolean value) {
-        return new RosterAssignment(userId, date, shiftId, positionId, origin, value, forced);
+        return new RosterAssignment(memberId, date, shiftId, positionId, origin, value, forced);
     }
 
     public RosterAssignment withForced(boolean value) {
-        return new RosterAssignment(userId, date, shiftId, positionId, origin, waived, value);
+        return new RosterAssignment(memberId, date, shiftId, positionId, origin, waived, value);
     }
 }

@@ -57,17 +57,17 @@ public final class SolveProblems {
                 : from.isAfter(sheet.end().plusDays(1)) ? sheet.end().plusDays(1) : from;
         RosterRules rules = new RosterRules(sheet);
         Map<UUID, RosterMember> working = new HashMap<>();
-        sheet.members().forEach(member -> working.put(member.userId(), member));
+        sheet.members().forEach(member -> working.put(member.memberId(), member));
         Map<String, Integer> leftCells = new HashMap<>();
         for (RosterAssignment cell : sheet.assignments()) {
-            if (!working.containsKey(cell.userId())) {
+            if (!working.containsKey(cell.memberId())) {
                 leftCells.merge(key(cell.date(), cell.shiftId(), cell.positionId()), 1, Integer::sum);
             }
         }
         List<CandidateCell> kept = fixed.stream()
-                .filter(cell -> working.containsKey(cell.userId()))
-                .filter(cell -> working.get(cell.userId()).canDo(cell.positionId()))
-                .filter(cell -> !sheet.requests().has(cell.userId(), cell.date(), RequestKind.UNAVAILABLE))
+                .filter(cell -> working.containsKey(cell.memberId()))
+                .filter(cell -> working.get(cell.memberId()).canDo(cell.positionId()))
+                .filter(cell -> !sheet.requests().has(cell.memberId(), cell.date(), RequestKind.UNAVAILABLE))
                 .filter(cell -> !cell.date().isBefore(start) && !cell.date().isAfter(sheet.end()))
                 .distinct()
                 .toList();
@@ -103,10 +103,10 @@ public final class SolveProblems {
      * 것만(떠난 멤버의 칸은 다듬기에 그대로 남는다).
      */
     public static List<CandidateCell> pastCells(RosterSheet sheet, LocalDate from) {
-        Set<UUID> working =
-                new HashSet<>(sheet.members().stream().map(RosterMember::userId).toList());
+        Set<UUID> working = new HashSet<>(
+                sheet.members().stream().map(RosterMember::memberId).toList());
         return sheet.assignments().stream()
-                .filter(cell -> working.contains(cell.userId()) && cell.date().isBefore(from))
+                .filter(cell -> working.contains(cell.memberId()) && cell.date().isBefore(from))
                 .map(CandidateCell::of)
                 .toList();
     }
@@ -122,13 +122,13 @@ public final class SolveProblems {
         for (CandidateCell cell : pastCells(sheet, start)) {
             ShiftType shift = shifts.get(cell.shiftId());
             if (shift != null) {
-                all.add(new PublishedNeighbours.Shift(null, cell.userId(), cell.date(), shift));
+                all.add(new PublishedNeighbours.Shift(null, cell.memberId(), cell.date(), shift));
             }
         }
         Map<UUID, Set<LocalDate>> covered = new HashMap<>();
         sheet.neighbours().covered().forEach((user, dates) -> covered.put(user, new HashSet<>(dates)));
         List<LocalDate> past = sheet.start().datesUntil(start).toList();
-        sheet.members().forEach(member -> covered.computeIfAbsent(member.userId(), any -> new HashSet<>())
+        sheet.members().forEach(member -> covered.computeIfAbsent(member.memberId(), any -> new HashSet<>())
                 .addAll(past));
         return new PublishedNeighbours(all, covered);
     }
@@ -137,7 +137,7 @@ public final class SolveProblems {
     static int available(RosterSheet sheet, LocalDate date, String positionId) {
         return (int) sheet.members().stream()
                 .filter(member -> member.canDo(positionId))
-                .filter(member -> !sheet.requests().has(member.userId(), date, RequestKind.UNAVAILABLE))
+                .filter(member -> !sheet.requests().has(member.memberId(), date, RequestKind.UNAVAILABLE))
                 .count();
     }
 
@@ -176,7 +176,7 @@ public final class SolveProblems {
 
     static Set<String> keysOf(List<CandidateCell> cells) {
         Set<String> keys = new HashSet<>();
-        cells.forEach(cell -> keys.add(key(cell.date(), cell.shiftId(), cell.positionId()) + "/" + cell.userId()));
+        cells.forEach(cell -> keys.add(key(cell.date(), cell.shiftId(), cell.positionId()) + "/" + cell.memberId()));
         return keys;
     }
 

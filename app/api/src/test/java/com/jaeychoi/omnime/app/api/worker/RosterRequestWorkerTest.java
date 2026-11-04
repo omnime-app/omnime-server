@@ -209,8 +209,8 @@ class RosterRequestWorkerTest {
         rosters.insert(
                 roster,
                 List.of(
-                        new RosterMember(OWNER, List.of(RosterFixtures.BARISTA), null, MemberJoin.START),
-                        new RosterMember(MINJI, List.of(RosterFixtures.BARISTA), null, MemberJoin.START)),
+                        new RosterMember(OWNER, OWNER, List.of(RosterFixtures.BARISTA), null, MemberJoin.START),
+                        new RosterMember(MINJI, MINJI, List.of(RosterFixtures.BARISTA), null, MemberJoin.START)),
                 List.of());
         return roster;
     }

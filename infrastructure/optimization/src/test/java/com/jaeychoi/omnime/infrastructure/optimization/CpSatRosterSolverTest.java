@@ -76,7 +76,7 @@ class CpSatRosterSolverTest {
     @Test
     void anUnavailableDayIsNeverAssignedAndWishesAreHeard() {
         List<RosterMember> members = cafeMembers(9);
-        UUID minji = members.getFirst().userId();
+        UUID minji = members.getFirst().memberId();
         SubmittedRequests requests = SubmittedRequests.of(List.of(new MemberRequest(
                 minji,
                 List.of(
@@ -97,11 +97,11 @@ class CpSatRosterSolverTest {
                 LIMIT));
 
         assertThat(answer.cells())
-                .noneMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_1));
+                .noneMatch(cell -> cell.memberId().equals(minji) && cell.date().equals(DEC_1));
         assertThat(answer.cells())
-                .noneMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_1.plusDays(1)));
+                .noneMatch(cell -> cell.memberId().equals(minji) && cell.date().equals(DEC_1.plusDays(1)));
         assertThat(answer.cells())
-                .anyMatch(cell -> cell.userId().equals(minji)
+                .anyMatch(cell -> cell.memberId().equals(minji)
                         && cell.date().equals(DEC_1.plusDays(2))
                         && cell.shiftId().equals(RosterFixtures.CLOSE));
     }
@@ -110,8 +110,8 @@ class CpSatRosterSolverTest {
     @Test
     void publishedNeighboursAreFixedHistory() {
         List<RosterMember> members = cafeMembers(9);
-        UUID tired = members.get(0).userId();
-        UUID night = members.get(1).userId();
+        UUID tired = members.get(0).memberId();
+        UUID night = members.get(1).memberId();
         ShiftType open = RosterFixtures.shifts().get(0);
         ShiftType nightShift = RosterFixtures.shifts().get(2);
         UUID other = UUID.randomUUID();
@@ -135,9 +135,9 @@ class CpSatRosterSolverTest {
 
         assertThat(answer.status().found()).isTrue();
         assertThat(answer.cells())
-                .noneMatch(cell -> cell.userId().equals(tired) && cell.date().equals(DEC_1));
+                .noneMatch(cell -> cell.memberId().equals(tired) && cell.date().equals(DEC_1));
         assertThat(answer.cells())
-                .noneMatch(cell -> cell.userId().equals(night)
+                .noneMatch(cell -> cell.memberId().equals(night)
                         && cell.date().equals(DEC_1)
                         && cell.shiftId().equals(RosterFixtures.OPEN));
         RosterCheck check = new RosterRules(sheet.withAssignments(cells(answer))).check();
@@ -151,7 +151,7 @@ class CpSatRosterSolverTest {
     @Test
     void pastDaysOfThisRosterAreFixedHistoryAndNotSolved() {
         List<RosterMember> members = cafeMembers(9);
-        UUID tired = members.get(0).userId();
+        UUID tired = members.get(0).memberId();
         LocalDate today = DEC_1.plusDays(5);
         List<RosterAssignment> past = IntStream.range(0, 5)
                 .mapToObj(day -> RosterAssignment.manual(
@@ -173,7 +173,7 @@ class CpSatRosterSolverTest {
         assertThat(answer.status().found()).isTrue();
         assertThat(answer.cells()).allSatisfy(cell -> assertThat(cell.date()).isAfterOrEqualTo(today));
         assertThat(answer.cells())
-                .noneMatch(cell -> cell.userId().equals(tired) && cell.date().equals(today));
+                .noneMatch(cell -> cell.memberId().equals(tired) && cell.date().equals(today));
         List<RosterAssignment> whole = new ArrayList<>(past);
         whole.addAll(cells(answer));
         RosterCheck check = new RosterRules(sheet.withAssignments(whole)).check();
@@ -186,10 +186,10 @@ class CpSatRosterSolverTest {
     @Test
     void hardPairsAndFixedCellsHold() {
         List<RosterMember> members = cafeMembers(9);
-        UUID trainee = members.get(0).userId();
-        UUID mentor = members.get(1).userId();
-        UUID a = members.get(2).userId();
-        UUID b = members.get(3).userId();
+        UUID trainee = members.get(0).memberId();
+        UUID mentor = members.get(1).memberId();
+        UUID a = members.get(2).memberId();
+        UUID b = members.get(3).memberId();
         RuleBook rules = RosterFixtures.cafe(
                 ConditionType.defaults(),
                 List.of(
@@ -197,7 +197,7 @@ class CpSatRosterSolverTest {
                         new Pair(PairKind.APART, a, b, null, null, true)));
         RosterSheet sheet = sheet(rules, members, DEC_1.plusDays(6), SubmittedRequests.NONE, PublishedNeighbours.NONE);
         CandidateCell pinned = new CandidateCell(
-                members.get(4).userId(), DEC_1.plusDays(3), RosterFixtures.NIGHT, RosterFixtures.BARISTA);
+                members.get(4).memberId(), DEC_1.plusDays(3), RosterFixtures.NIGHT, RosterFixtures.BARISTA);
 
         SolverAnswer answer = solver.solve(SolverCall.of(
                 SolveProblems.of(sheet, List.of(pinned), false),
@@ -322,7 +322,7 @@ class CpSatRosterSolverTest {
     }
 
     static RosterMember member(List<String> positions) {
-        return new RosterMember(UUID.randomUUID(), positions, null, MemberJoin.START);
+        return RosterMember.newAccount(UUID.randomUUID(), positions, null, MemberJoin.START);
     }
 
     static List<RosterAssignment> cells(SolverAnswer answer) {

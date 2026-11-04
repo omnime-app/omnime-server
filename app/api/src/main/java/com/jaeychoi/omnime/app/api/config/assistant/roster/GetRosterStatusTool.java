@@ -168,11 +168,10 @@ public final class GetRosterStatusTool implements AgentTool {
         RosterSnapshot table =
                 roster.isPublished() ? published.table(me, roster.id()).snapshot() : viewRosters.get(me, roster.id());
         RosterCheck warnings = check.warningsOf(table);
-        List<UUID> working = table.members().stream()
-                .filter(member -> !member.left())
-                .map(RosterMember::userId)
-                .toList();
-        Map<UUID, String> names = desk.memberNames(working);
+        List<RosterMember> working =
+                table.members().stream().filter(member -> !member.left()).toList();
+        Map<UUID, String> names =
+                desk.memberNames(working.stream().map(RosterMember::accountId).toList());
         names.forEach((userId, name) -> {
             if (!userId.equals(me)) {
                 others.add(name);
@@ -229,7 +228,7 @@ public final class GetRosterStatusTool implements AgentTool {
                 "broken_rule_lines",
                 violations.stream()
                         .limit(MAX_LINES)
-                        .map(violation -> desk.violation(violation, names))
+                        .map(violation -> desk.violation(violation, table.accounts(), names))
                         .toList());
         fields.put("open_warnings", warnings.openWarnings());
         Waiting waiting = waitingOf(me, roster);
@@ -319,15 +318,16 @@ public final class GetRosterStatusTool implements AgentTool {
     // ---- 세기 ----
 
     /** 한 사람의 그 기간 근무 — 근무한 날, 그중 토·일인 날, 야간 근무 수. */
+    /** @param userId 이 멤버의 회원 번호 — 이름을 찾는다 */
     record Count(UUID userId, int workDays, int weekendDays, int nightShifts) {}
 
-    /** 근무할 멤버마다 — 근무일수 많은 차례(같으면 주말 많은 차례). */
-    static List<Count> countsOf(RosterSnapshot table, List<UUID> working, LocalDate start, LocalDate end) {
+    /** 근무할 멤버마다 — 근무일수 많은 차례(같으면 주말 많은 차례). 칸은 근무 멤버 번호로 가른다. */
+    static List<Count> countsOf(RosterSnapshot table, List<RosterMember> working, LocalDate start, LocalDate end) {
         return working.stream()
-                .map(userId -> countOf(
-                        userId,
+                .map(member -> countOf(
+                        member.accountId(),
                         table.assignments().stream()
-                                .filter(cell -> cell.userId().equals(userId))
+                                .filter(cell -> cell.memberId().equals(member.memberId()))
                                 .toList(),
                         table.roster(),
                         start,

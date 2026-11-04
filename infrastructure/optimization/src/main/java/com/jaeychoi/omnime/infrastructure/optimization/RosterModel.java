@@ -127,7 +127,7 @@ final class RosterModel {
                 : java.util.Collections.singletonList(null);
         for (RosterMember member : problem.members()) {
             for (LocalDate date : problem.dates()) {
-                if (problem.requests().has(member.userId(), date, RequestKind.UNAVAILABLE)) {
+                if (problem.requests().has(member.memberId(), date, RequestKind.UNAVAILABLE)) {
                     continue;
                 }
                 for (ShiftType shift : rules.shifts()) {
@@ -137,7 +137,7 @@ final class RosterModel {
                         if (!wanted || !member.canDo(position)) {
                             continue;
                         }
-                        CandidateCell cell = new CandidateCell(member.userId(), date, shift.id(), position);
+                        CandidateCell cell = new CandidateCell(member.memberId(), date, shift.id(), position);
                         cells.put(cell, model.newBoolVar("x"));
                     }
                 }
@@ -149,12 +149,12 @@ final class RosterModel {
     private void buildTimelines() {
         Map<String, List<BoolVar>> byShift = new LinkedHashMap<>();
         cells.forEach((cell, x) -> byShift.computeIfAbsent(
-                        cell.userId() + "|" + cell.date() + "|" + cell.shiftId(), any -> new ArrayList<>())
+                        cell.memberId() + "|" + cell.date() + "|" + cell.shiftId(), any -> new ArrayList<>())
                 .add(x));
         for (RosterMember member : problem.members()) {
             Map<LocalDate, List<ShiftOn>> days = new HashMap<>();
-            timeline.put(member.userId(), days);
-            for (PublishedNeighbours.Shift outside : problem.neighbours().of(member.userId())) {
+            timeline.put(member.memberId(), days);
+            for (PublishedNeighbours.Shift outside : problem.neighbours().of(member.memberId())) {
                 if (outside.date().isBefore(windowStart) || outside.date().isAfter(windowEnd)) {
                     continue;
                 }
@@ -162,7 +162,7 @@ final class RosterModel {
             }
             for (LocalDate date : problem.dates()) {
                 for (ShiftType shift : rules.shifts()) {
-                    List<BoolVar> xs = byShift.get(member.userId() + "|" + date + "|" + shift.id());
+                    List<BoolVar> xs = byShift.get(member.memberId() + "|" + date + "|" + shift.id());
                     if (xs == null) {
                         continue;
                     }
@@ -226,7 +226,7 @@ final class RosterModel {
 
     private void conditions() {
         for (RosterMember member : problem.members()) {
-            UUID user = member.userId();
+            UUID user = member.memberId();
             weeklyMaxDays(member);
             condition(ConditionType.WEEKLY_MIN_DAYS).ifPresent(c -> weeklyMinDays(user, c));
             condition(ConditionType.MAX_CONSECUTIVE_DAYS)
@@ -273,7 +273,7 @@ final class RosterModel {
         for (LocalDate monday : mondays()) {
             List<Lit> days = new ArrayList<>();
             for (int i = 0; i < 7; i++) {
-                days.add(day(member.userId(), monday.plusDays(i)));
+                days.add(day(member.memberId(), monday.plusDays(i)));
             }
             atMost(days, null, limit, group, hard);
         }
@@ -449,15 +449,21 @@ final class RosterModel {
 
     // ---- 짝 ----
 
-    /** 함께 근무는 첫째가 그날 그 근무면 둘째도, 따로 근무는 둘이 같은 날 같은 근무에 함께 있지 않다. 둘 다 근무할 멤버일 때만. */
+    /**
+     * 함께 근무는 첫째가 그날 그 근무면 둘째도, 따로 근무는 둘이 같은 날 같은 근무에 함께 있지 않다. 둘 다 근무할 멤버일 때만. 짝은 회원 번호로
+     * 적혀 있어 근무 멤버 번호로 옮겨 센다({@link Pair#onMembers(java.util.Collection)}). 부딪힌 묶음의 번호는 근무 규칙의 짝 차례 그대로다.
+     */
     private void pairs() {
-        Set<UUID> working = new HashSet<>(problem.memberIds());
         List<Pair> pairs = rules.pairs();
         for (int index = 0; index < pairs.size(); index++) {
-            Pair pair = pairs.get(index);
-            if (!active(pair.hard()) || !working.contains(pair.first()) || !working.contains(pair.second())) {
+            if (!active(pairs.get(index).hard())) {
                 continue;
             }
+            Optional<Pair> onMembers = pairs.get(index).onMembers(problem.members());
+            if (onMembers.isEmpty()) {
+                continue;
+            }
+            Pair pair = onMembers.get();
             ConflictGroup group = ConflictGroup.pair(index);
             for (LocalDate date : problem.dates()) {
                 if (!pair.covers(date)) {
@@ -484,7 +490,7 @@ final class RosterModel {
         List<LinearExpr> weekendCounts = new ArrayList<>();
         boolean carry = rules.condition(ConditionType.CARRY_OVER_COUNTS).isPresent();
         for (RosterMember member : problem.members()) {
-            UUID user = member.userId();
+            UUID user = member.memberId();
             List<ShiftOn> mine = new ArrayList<>();
             LinearExprBuilder count = LinearExpr.newBuilder();
             LinearExprBuilder weekend = LinearExpr.newBuilder();
@@ -527,7 +533,7 @@ final class RosterModel {
         if (weights.requests() == 0) {
             return;
         }
-        MemberRequest request = problem.requests().of(member.userId()).orElse(null);
+        MemberRequest request = problem.requests().of(member.memberId()).orElse(null);
         if (request == null) {
             return;
         }
@@ -536,12 +542,12 @@ final class RosterModel {
                 continue;
             }
             if (day.kind() == RequestKind.OFF_WISH) {
-                Lit worked = day(member.userId(), day.date());
+                Lit worked = day(member.memberId(), day.date());
                 if (worked.var() != null) {
                     penalize(worked.var(), weights.requests());
                 }
             } else if (day.kind() == RequestKind.SHIFT_WISH) {
-                Lit wished = shiftLit(member.userId(), day.date(), day.shiftId());
+                Lit wished = shiftLit(member.memberId(), day.date(), day.shiftId());
                 if (wished.var() != null) {
                     penalize(wished.var().not(), weights.requests());
                 }

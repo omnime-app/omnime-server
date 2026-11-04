@@ -43,7 +43,7 @@ final class CandidateScoring {
             met += tally.requestsMet();
             total += tally.requestsTotal();
             Integer desired = sheet.requests()
-                    .of(tally.userId())
+                    .of(tally.memberId())
                     .map(MemberRequest::desiredShiftCount)
                     .orElse(null);
             if (desired != null) {
@@ -65,7 +65,7 @@ final class CandidateScoring {
     static int maxConsecutive(List<CandidateCell> cells) {
         Map<UUID, Set<LocalDate>> days = cells.stream()
                 .collect(Collectors.groupingBy(
-                        CandidateCell::userId,
+                        CandidateCell::memberId,
                         Collectors.mapping(CandidateCell::date, Collectors.toCollection(TreeSet::new))));
         int longest = 0;
         for (Set<LocalDate> worked : days.values()) {
@@ -82,10 +82,10 @@ final class CandidateScoring {
 
     /** 대안의 칸 + 탈퇴한 멤버로 남은 지난 칸(다듬기에서 그대로 남는다). */
     static List<RosterAssignment> assignments(RosterSheet sheet, List<CandidateCell> cells) {
-        Set<UUID> working = sheet.members().stream().map(RosterMember::userId).collect(Collectors.toSet());
+        Set<UUID> working = sheet.members().stream().map(RosterMember::memberId).collect(Collectors.toSet());
         List<RosterAssignment> all = new ArrayList<>();
         sheet.assignments().stream()
-                .filter(cell -> !working.contains(cell.userId()))
+                .filter(cell -> !working.contains(cell.memberId()))
                 .forEach(all::add);
         cells.forEach(cell -> all.add(cell.toAssignment(AssignmentOrigin.SOLVER)));
         return all;

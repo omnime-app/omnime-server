@@ -129,7 +129,7 @@ class RosterRulesTest {
                 .singleElement()
                 .satisfies(violation -> {
                     assertThat(violation.kind()).isEqualTo(ViolationKind.MAX_CONSECUTIVE_DAYS);
-                    assertThat(violation.userIds()).containsExactly(MINJI);
+                    assertThat(violation.memberIds()).containsExactly(MINJI);
                     assertThat(violation.limit()).isEqualTo(5);
                     assertThat(violation.actual()).isEqualTo(6);
                 });
@@ -137,7 +137,7 @@ class RosterRulesTest {
 
     @Test
     void aMembersOwnWeeklyMaxIsAlwaysHard() {
-        List<RosterMember> members = List.of(new RosterMember(MINJI, List.of(BARISTA), 2, MemberJoin.START));
+        List<RosterMember> members = List.of(new RosterMember(MINJI, MINJI, List.of(BARISTA), 2, MemberJoin.START));
         RosterSheet sheet = new RosterSheet(
                 MON,
                 SUN,
@@ -175,7 +175,7 @@ class RosterRulesTest {
                 null,
                 List.of(new Condition(ConditionType.NO_CLOSE_THEN_OPEN, null, true)),
                 List.of());
-        List<RosterMember> members = List.of(new RosterMember(MINJI, List.of(), null, MemberJoin.START));
+        List<RosterMember> members = List.of(new RosterMember(MINJI, MINJI, List.of(), null, MemberJoin.START));
         List<RosterAssignment> cells = List.of(
                 RosterAssignment.manual(MINJI, MON, "day", null),
                 RosterAssignment.manual(MINJI, MON.plusDays(1), "day", null));
@@ -199,7 +199,7 @@ class RosterRulesTest {
                 .singleElement()
                 .satisfies(violation -> {
                     assertThat(violation.kind()).isEqualTo(ViolationKind.PAIR_TOGETHER);
-                    assertThat(violation.userIds()).containsExactly(HAEUN, MINJI);
+                    assertThat(violation.memberIds()).containsExactly(HAEUN, MINJI);
                 });
         assertThat(rules(book, mentorAlone, List.of(), Set.of()).check().violations())
                 .isEmpty();
@@ -268,7 +268,7 @@ class RosterRulesTest {
         List<RosterAssignment> cells = List.of(cell(MINJI, MON, OPEN, BARISTA), cell(MINJI, SUN, NIGHT, BARISTA));
 
         MemberTally tally = rules(RosterFixtures.cafe(), cells, List.of(), Set.of(MON)).check().tallies().stream()
-                .filter(each -> each.userId().equals(MINJI))
+                .filter(each -> each.memberId().equals(MINJI))
                 .findFirst()
                 .orElseThrow();
 
@@ -296,7 +296,7 @@ class RosterRulesTest {
         assertThat(found.required()).isEqualTo(1);
         assertThat(found.assigned()).isZero();
         assertThat(found.candidates())
-                .extracting(Candidate::userId, Candidate::kind)
+                .extracting(Candidate::memberId, Candidate::kind)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(MINJI, CandidateKind.CAN_ADD),
                         org.assertj.core.groups.Tuple.tuple(DOYUN, CandidateKind.CAN_ADD),
@@ -319,7 +319,7 @@ class RosterRulesTest {
         CellCandidates found = new RosterRules(sheet).candidates(WED, OPEN, BARISTA);
 
         assertThat(found.candidates())
-                .filteredOn(candidate -> candidate.userId().equals(JIHOON))
+                .filteredOn(candidate -> candidate.memberId().equals(JIHOON))
                 .singleElement()
                 .satisfies(candidate -> {
                     assertThat(candidate.kind()).isEqualTo(CandidateKind.IGNORE_CONDITIONS);
@@ -333,7 +333,7 @@ class RosterRulesTest {
         RosterRules rules = rules(RosterFixtures.cafe(), cells, List.of(), Set.of());
 
         assertThat(rules.candidates(WED, OPEN, BARISTA).candidates())
-                .noneMatch(candidate -> candidate.userId().equals(MINJI));
+                .noneMatch(candidate -> candidate.memberId().equals(MINJI));
         assertThatThrownBy(() -> rules.candidates(SUN.plusDays(1), OPEN, BARISTA))
                 .isInstanceOf(InvalidRosterException.class);
     }
@@ -400,7 +400,7 @@ class RosterRulesTest {
     void precheckHasNoNightLineWithoutNightShifts() {
         ShiftType day = ShiftType.of("day", "근무", "D", LocalTime.of(9, 0), LocalTime.of(18, 0), 60, null, null);
         RuleBook book = RuleBook.of(List.of(), List.of(day), List.of(new Demand("day", null, 1, 1)), null, null, null);
-        List<RosterMember> members = List.of(new RosterMember(MINJI, List.of(), null, MemberJoin.START));
+        List<RosterMember> members = List.of(new RosterMember(MINJI, MINJI, List.of(), null, MemberJoin.START));
 
         RosterPrecheck precheck =
                 new RosterRules(new RosterSheet(MON, SUN, book, members, List.of(), List.of(), Set.of())).precheck();
@@ -427,7 +427,7 @@ class RosterRulesTest {
     }
 
     private static RosterMember member(UUID userId, String position) {
-        return new RosterMember(userId, List.of(position), null, MemberJoin.START);
+        return new RosterMember(userId, userId, List.of(position), null, MemberJoin.START);
     }
 
     private static RosterAssignment cell(UUID userId, LocalDate date, String shiftId, String positionId) {

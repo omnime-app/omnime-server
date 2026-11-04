@@ -49,21 +49,22 @@ final class SwapGuard {
             return published.assignments();
         }
 
+        /** 이 회원의 지금 근무할 멤버 줄. */
         Optional<RosterMember> member(UUID userId) {
-            return published.members().stream()
-                    .filter(member -> member.userId().equals(userId) && !member.left())
-                    .findFirst();
+            return published.memberOf(userId).filter(member -> !member.left());
         }
 
-        Optional<RosterAssignment> cell(UUID userId, LocalDate date, String shiftId) {
-            CellKey key = new CellKey(userId, date, shiftId);
+        /** 이 사람(근무 멤버 번호)의 그 칸. */
+        Optional<RosterAssignment> cell(UUID memberId, LocalDate date, String shiftId) {
+            CellKey key = new CellKey(memberId, date, shiftId);
             return cells().stream().filter(cell -> cell.key().equals(key)).findFirst();
         }
 
-        boolean worksOn(UUID userId, LocalDate date) {
+        /** 이 사람(근무 멤버 번호)이 그날 근무하나. */
+        boolean worksOn(UUID memberId, LocalDate date) {
             return cells().stream()
-                    .anyMatch(
-                            cell -> cell.userId().equals(userId) && cell.date().equals(date));
+                    .anyMatch(cell ->
+                            cell.memberId().equals(memberId) && cell.date().equals(date));
         }
 
         List<ConditionViolation> evaluate(CellChange change) {
@@ -137,7 +138,11 @@ final class SwapGuard {
         if (swap.targetId() == null) {
             return true;
         }
-        CellChange change = swap.change();
+        if (board.member(swap.requesterId()).isEmpty()
+                || board.member(swap.targetId()).isEmpty()) {
+            return false;
+        }
+        CellChange change = swap.change(board.published());
         Set<CellKey> leaving =
                 change.removed().stream().map(RosterAssignment::key).collect(Collectors.toSet());
         boolean roomFree = change.added().stream()
@@ -147,7 +152,8 @@ final class SwapGuard {
             return false;
         }
         SwapCell from = swap.fromCell();
-        return swap.kind() == SwapKind.SWAP || !board.worksOn(swap.targetId(), from.date());
+        return swap.kind() == SwapKind.SWAP
+                || !board.worksOn(board.member(swap.targetId()).orElseThrow().memberId(), from.date());
     }
 
     /**

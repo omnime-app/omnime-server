@@ -23,6 +23,9 @@ import lombok.RequiredArgsConstructor;
  * 표시하고 주인 칸을 비운다({@link WithdrawnOwnerTeamSchedules}, 재설계 PR-D). 남의 기록(투표를 만든 사람·초대 발급자·신청을 정한 사람 등)은
  * 외래 키가 비운다(SET NULL).
  *
+ * <p>근무표의 근무 멤버는 사용자 행에 바로 매달려 있지 않다(회원 줄 {@code roster_member_accounts}만 매달려 있다) — 지우기 전에 회원 줄을
+ * 거쳐 근무 멤버를 지워 칸·신청이 지금처럼 함께 사라지게 한다.
+ *
  * <p>조건에 탈퇴 시각을 다시 건다. 그사이 복구된 계정은 {@code deleted_at}이 비어 0행이 된다.
  *
  * <p>근무 시간대({@code shift_types})는 종류에 매달린 줄이면 종류와 함께 사라진다. 떼어 둔 시간대(지움 표시, 소속 없음 — 종류를 지웠거나
@@ -56,6 +59,13 @@ final class JdbcWithdrawnUserPurger implements WithdrawnUserPurger {
         // 일정 CASCADE와 종류 → 시간대 CASCADE의 차례는 정해져 있지 않다).
         jdbc.update(
                 "DELETE FROM schedule_shifts f USING schedules s WHERE s.id = f.schedule_id AND s.user_id = ?", userId);
+        // 근무표의 그 사람(근무 멤버)을 지운다 — 근무 멤버는 회원 번호가 아니라 근무 멤버 번호로 칸·신청·포지션을 거느린다(근무표 임시 멤버
+        // 서버 1). 사용자 행에는 회원 줄(roster_member_accounts)만 매달려 있어, 그것만 CASCADE로 사라지면 근무 멤버와 칸이 남는다. 회원 줄을
+        // 거쳐 근무 멤버를 먼저 지워 지금처럼 칸·다듬기 칸·신청·포지션이 함께 사라지게 한다. 임시 멤버는 회원과 이어져 있지 않아 그대로다.
+        jdbc.update(
+                "DELETE FROM roster_members m USING roster_member_accounts a"
+                        + " WHERE a.roster_id = m.roster_id AND a.member_id = m.member_id AND a.user_id = ?",
+                userId);
         boolean purged = jdbc.update("DELETE FROM users WHERE id = ? AND deleted_at < ?", userId, before) > 0;
         if (purged) {
             // 소속도 근무도 없는 시간대는 누구의 것도 아니다 — 남기면 파기한 사람의 근무 값(이름·시각)이 고아로 남는다.

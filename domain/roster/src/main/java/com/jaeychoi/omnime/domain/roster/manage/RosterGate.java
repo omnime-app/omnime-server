@@ -52,8 +52,7 @@ public class RosterGate {
         RosterSnapshot snapshot =
                 rosters.publishedSnapshot(rosterId).orElseThrow(() -> new RosterNotFoundException(rosterId));
         boolean owner = team.isOwner(userId);
-        boolean member =
-                snapshot.members().stream().anyMatch(row -> row.userId().equals(userId) && !row.left());
+        boolean member = snapshot.memberOf(userId).filter(row -> !row.left()).isPresent();
         if (!owner && !member) {
             throw new RosterNotFoundException(rosterId);
         }

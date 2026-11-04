@@ -112,7 +112,7 @@ public class UpdateRoster {
     private static List<UUID> workingMembersBut(LockedRoster locked, UUID changedBy) {
         return locked.snapshot().members().stream()
                 .filter(member -> !member.left())
-                .map(RosterMember::userId)
+                .map(RosterMember::accountId)
                 .filter(member -> !member.equals(changedBy))
                 .toList();
     }

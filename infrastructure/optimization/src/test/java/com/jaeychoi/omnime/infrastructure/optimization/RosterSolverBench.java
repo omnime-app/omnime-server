@@ -222,7 +222,7 @@ class RosterSolverBench {
                     positions.add(extra);
                 }
             }
-            members.add(new RosterMember(UUID.randomUUID(), positions, null, MemberJoin.START));
+            members.add(RosterMember.newAccount(UUID.randomUUID(), positions, null, MemberJoin.START));
         }
         return members;
     }
@@ -242,7 +242,7 @@ class RosterSolverBench {
                     offWishes++;
                 }
             }
-            requests.add(new MemberRequest(member.userId(), marked, null, null, java.time.Instant.EPOCH));
+            requests.add(new MemberRequest(member.memberId(), marked, null, null, java.time.Instant.EPOCH));
         }
         return SubmittedRequests.of(requests);
     }

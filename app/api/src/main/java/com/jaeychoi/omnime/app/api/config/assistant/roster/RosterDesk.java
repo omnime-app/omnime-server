@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
@@ -697,13 +698,17 @@ public final class RosterDesk {
         };
     }
 
-    /** 어김 한 줄 — "도윤 · 근무 간 최소 휴식 시간 11시간 · 실제 8시간 · 12월 12일(토)". */
-    Map<String, Object> violation(ConditionViolation violation, Map<UUID, String> people) {
+    /**
+     * 어김 한 줄 — "도윤 · 근무 간 최소 휴식 시간 11시간 · 실제 8시간 · 12월 12일(토)".
+     *
+     * @param accounts 어김의 사람(근무 멤버 번호)을 회원 번호로 옮기는 짝 — 이름은 회원 번호로 찾는다
+     */
+    Map<String, Object> violation(ConditionViolation violation, MemberAccounts accounts, Map<UUID, String> people) {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("condition", conditionLabel(violation.kind()));
         line.put(
                 "people",
-                violation.userIds().stream()
+                accounts.userIdsOf(violation.memberIds()).stream()
                         .map(userId -> people.getOrDefault(userId, HIDDEN_NAME))
                         .toList());
         if (violation.limit() != null) {
@@ -719,14 +724,14 @@ public final class RosterDesk {
         return line;
     }
 
-    /** 카드의 어김 줄 — 앱이 같은 모양으로 그린다. */
-    ArrayNode violationsJson(List<ConditionViolation> violations, Map<UUID, String> people) {
+    /** 카드의 어김 줄 — 앱이 같은 모양으로 그린다. 사람은 회원 번호로 싣는다({@code accounts}). */
+    ArrayNode violationsJson(List<ConditionViolation> violations, MemberAccounts accounts, Map<UUID, String> people) {
         ArrayNode lines = json.createArrayNode();
         for (ConditionViolation found : violations) {
             ObjectNode line =
                     lines.addObject().put("kind", found.kind().name()).put("label", conditionLabel(found.kind()));
             ArrayNode who = line.putArray("people");
-            found.userIds().forEach(userId -> who.addObject()
+            accounts.userIdsOf(found.memberIds()).forEach(userId -> who.addObject()
                     .put("userId", userId.toString())
                     .put("name", people.getOrDefault(userId, HIDDEN_NAME)));
             if (found.limit() != null) {
@@ -781,8 +786,9 @@ public final class RosterDesk {
         fields.put(
                 "shifts",
                 swap.cells().stream()
-                        .map(cell -> people.getOrDefault(cell.userId(), HIDDEN_NAME) + " · " + dayLabel(cell.date())
-                                + " " + cellLabel(roster.rules(), cell.shiftId(), cell.positionId()))
+                        .map(cell ->
+                                people.getOrDefault(swap.ownerOf(cell), HIDDEN_NAME) + " · " + dayLabel(cell.date())
+                                        + " " + cellLabel(roster.rules(), cell.shiftId(), cell.positionId()))
                         .toList());
         fields.put("status", swapStatusLabel(swap.status()));
         fields.put("deadline", when(swap.deadline(), zone));
@@ -792,7 +798,7 @@ public final class RosterDesk {
                 fields.put(
                         "broken_rules",
                         view.check().violations().stream()
-                                .map(found -> violation(found, people))
+                                .map(found -> violation(found, view.check().accounts(), people))
                                 .toList());
             }
         }
@@ -806,7 +812,10 @@ public final class RosterDesk {
     /** 요청에 나오는 사람들. */
     static List<UUID> peopleOf(SwapView view) {
         List<UUID> people = new ArrayList<>();
-        view.swap().cells().forEach(cell -> people.add(cell.userId()));
+        view.swap().cells().stream()
+                .map(cell -> view.swap().ownerOf(cell))
+                .filter(java.util.Objects::nonNull)
+                .forEach(people::add);
         people.add(view.swap().requesterId());
         if (view.swap().targetId() != null) {
             people.add(view.swap().targetId());

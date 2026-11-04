@@ -27,8 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.controller.spec.RosterApiSpec;
 import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
-import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.DayDemand;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
@@ -205,7 +205,7 @@ public class RosterController implements RosterApiSpec {
                 AuthenticatedUserId.of(accessToken),
                 rosterId,
                 new MemberInput(userId, request.positionIds(), request.weeklyMaxDays()));
-        return RosterMemberBody.from(member, people(List.of(member.userId()), PeopleLens.NONE));
+        return RosterMemberBody.from(member, people(List.of(member.accountId()), PeopleLens.NONE));
     }
 
     @Override
@@ -253,11 +253,14 @@ public class RosterController implements RosterApiSpec {
             @PathVariable UUID rosterId,
             @RequestBody PublishedCellsRequest request) {
         UUID userId = AuthenticatedUserId.of(accessToken);
+        // 앱은 칸 주인을 회원 번호로 보낸다 — 근무 멤버 번호로 옮긴다(근무표의 멤버가 아니면 어느 칸과도 맞지 않아 지금처럼 막힌다).
+        MemberAccounts accounts = viewRosters.get(userId, rosterId).accounts();
         EditRosterCells.Applied applied = editRosterCells.applyPublished(
                 userId,
                 rosterId,
                 new CellChange(
-                        PublishedCellsRequest.cells(request.removed()), PublishedCellsRequest.cells(request.added())),
+                        PublishedCellsRequest.cells(request.removed(), accounts),
+                        PublishedCellsRequest.cells(request.added(), accounts)),
                 Boolean.TRUE.equals(request.forced()));
         Roster roster = viewRosters.get(userId, rosterId).roster();
         return new PublishedCellsResponse(
@@ -271,10 +274,10 @@ public class RosterController implements RosterApiSpec {
     @PostMapping("/v1/rosters/{rosterId}/assignments/waivers")
     public RosterCheckResponse waiveRosterCells(
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId, @RequestBody WaiverRequest request) {
-        List<CellKey> cells = request.cells() == null
+        List<AssignRosterShifts.CellRef> cells = request.cells() == null
                 ? List.of()
                 : request.cells().stream()
-                        .map(cell -> new CellKey(cell.userId(), cell.date(), cell.shiftId()))
+                        .map(cell -> new AssignRosterShifts.CellRef(cell.userId(), cell.date(), cell.shiftId()))
                         .toList();
         return RosterCheckResponse.from(
                 assignRosterShifts.waive(AuthenticatedUserId.of(accessToken), rosterId, cells, request.waived()));
@@ -325,7 +328,7 @@ public class RosterController implements RosterApiSpec {
         RosterSnapshot published = view.snapshot();
         return PublishedRosterResponse.from(
                 published,
-                people(memberIdsOf(published), lensOf(userId, view.owner())),
+                people(published.accounts(), lensOf(userId, view.owner())),
                 userId,
                 view.owner(),
                 viewRosterSwaps.onPublished(userId, view));
@@ -340,7 +343,7 @@ public class RosterController implements RosterApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         PublishedDay day = viewPublishedRoster.day(userId, rosterId, date);
         return TodayShiftsResponse.from(
-                day.today(), people(TodayShiftsResponse.userIdsOf(day.today()), lensOf(userId, day.owner())));
+                day.today(), people(TodayShiftsResponse.accountsOf(day.today()), lensOf(userId, day.owner())));
     }
 
     @Override
@@ -355,16 +358,16 @@ public class RosterController implements RosterApiSpec {
     public RosterCardsResponse listRosterCards(@AuthenticationPrincipal Jwt accessToken, @PathVariable UUID teamId) {
         UUID userId = AuthenticatedUserId.of(accessToken);
         RosterCards cards = listRosterCards.of(userId, teamId);
-        List<UUID> shown = cards.cards().stream()
-                .flatMap(card -> TodayShiftsResponse.userIdsOf(card.today()).stream())
-                .distinct()
-                .toList();
-        return RosterCardsResponse.from(cards, people(shown, lensOf(userId, cards.owner())));
+        Map<UUID, UUID> shown = new java.util.HashMap<>();
+        cards.cards()
+                .forEach(card -> shown.putAll(
+                        TodayShiftsResponse.accountsOf(card.today()).accountOf()));
+        return RosterCardsResponse.from(cards, people(new MemberAccounts(shown), lensOf(userId, cards.owner())));
     }
 
     /** 게시 전 근무표 전부는 모임장만 본다 — 이름을 가리지 않는다. */
     private RosterResponse ownerView(RosterSnapshot snapshot) {
-        return RosterResponse.from(snapshot, people(memberIdsOf(snapshot), PeopleLens.NONE));
+        return RosterResponse.from(snapshot, people(snapshot.accounts(), PeopleLens.NONE));
     }
 
     /** 모임장은 차단 관계여도 이름을 본다. 근무할 멤버에게는 차단 관계인 사람의 이름·사진이 빠진다. */
@@ -373,15 +376,27 @@ public class RosterController implements RosterApiSpec {
     }
 
     private RosterPeople people(Collection<UUID> userIds, PeopleLens lens) {
-        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens);
+        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens, MemberAccounts.NONE);
     }
 
-    private static List<UUID> memberIdsOf(RosterSnapshot snapshot) {
-        return snapshot.members().stream().map(RosterMember::userId).toList();
+    /** 근무표 칸의 사람들 — 근무 멤버 번호를 회원 번호로 옮겨 이름·사진을 묻는다. */
+    private RosterPeople people(MemberAccounts accounts, PeopleLens lens) {
+        List<UUID> userIds =
+                List.copyOf(new java.util.LinkedHashSet<>(accounts.accountOf().values()));
+        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens, accounts);
     }
 
-    /** 응답에 싣는 사람들의 이름·사진과 보는 사람의 가림. */
-    record RosterPeople(Map<UUID, String> names, Map<UUID, String> photos, PeopleLens lens) {
+    /**
+     * 응답에 싣는 사람들의 이름·사진과 보는 사람의 가림. 이름·사진·가림은 회원 번호로 묻는다.
+     *
+     * @param accounts 칸의 사람(근무 멤버 번호)을 응답의 {@code userId}(회원 번호)로 옮기는 짝
+     */
+    record RosterPeople(Map<UUID, String> names, Map<UUID, String> photos, PeopleLens lens, MemberAccounts accounts) {
+
+        /** 칸 주인(근무 멤버 번호)의 응답 번호. */
+        UUID userOf(UUID memberId) {
+            return accounts.userIdOf(memberId);
+        }
 
         String name(UUID userId) {
             return lens.name(userId, names.get(userId));
@@ -484,6 +499,7 @@ public class RosterController implements RosterApiSpec {
     /** @param shifts 그날의 근무. 비면 그날 쉰다 */
     public record AssignmentDayRequest(UUID userId, LocalDate date, List<AssignmentShiftRequest> shifts) {
 
+        /** {@code userId}(회원 번호)는 그대로 넘긴다 — 근무 멤버 번호로는 {@link AssignRosterShifts}가 근무표를 잠근 뒤 옮긴다. */
         DayChange toChange() {
             return new DayChange(
                     userId,
@@ -515,12 +531,15 @@ public class RosterController implements RosterApiSpec {
      */
     public record PublishedCellsRequest(List<CellBody> removed, List<CellBody> added, Boolean forced) {
 
-        static List<RosterAssignment> cells(List<CellBody> cells) {
+        static List<RosterAssignment> cells(List<CellBody> cells, MemberAccounts accounts) {
             return cells == null
                     ? List.of()
                     : cells.stream()
                             .map(cell -> RosterAssignment.manual(
-                                    cell.userId(), cell.date(), cell.shiftId(), cell.positionId()))
+                                    accounts.memberIdOrUnmatched(cell.userId()),
+                                    cell.date(),
+                                    cell.shiftId(),
+                                    cell.positionId()))
                             .toList();
         }
     }
@@ -566,7 +585,7 @@ public class RosterController implements RosterApiSpec {
          *     조건은 근무를 짜는 모임장의 일이라 다른 멤버에게 보이지 않는다(칸의 근무·포지션은 그대로 보인다)
          */
         static RosterMemberBody from(RosterMember member, RosterPeople people, boolean showsLimits) {
-            UUID userId = member.userId();
+            UUID userId = member.accountId();
             boolean nameless = member.left() && !member.removed();
             return new RosterMemberBody(
                     userId,
@@ -608,9 +627,10 @@ public class RosterController implements RosterApiSpec {
             boolean waived,
             boolean forced) {
 
-        static AssignmentBody from(RosterAssignment cell) {
+        /** @param accounts 칸 주인(근무 멤버 번호)을 회원 번호로 옮기는 짝 */
+        static AssignmentBody from(RosterAssignment cell, MemberAccounts accounts) {
             return new AssignmentBody(
-                    cell.userId(),
+                    accounts.userIdOf(cell.memberId()),
                     cell.date(),
                     cell.shiftId(),
                     cell.positionId(),
@@ -692,7 +712,9 @@ public class RosterController implements RosterApiSpec {
                             .map(member -> RosterMemberBody.from(member, people))
                             .toList(),
                     snapshot.dayDemands().stream().map(DayDemandBody::from).toList(),
-                    snapshot.assignments().stream().map(AssignmentBody::from).toList(),
+                    snapshot.assignments().stream()
+                            .map(cell -> AssignmentBody.from(cell, people.accounts()))
+                            .toList(),
                     roster.createdAt(),
                     roster.updatedAt(),
                     roster.timezone() == null ? null : roster.timezone().getId(),
@@ -781,8 +803,7 @@ public class RosterController implements RosterApiSpec {
                     roster.timezone().getId(),
                     owner ? rules : rules.forMembers(),
                     published.members().stream()
-                            .map(member -> RosterMemberBody.from(
-                                    member, people, owner || member.userId().equals(viewerId)))
+                            .map(member -> RosterMemberBody.from(member, people, owner || member.isAccount(viewerId)))
                             .toList(),
                     published.assignments().stream()
                             .map(cell -> PublishedCellBody.from(cell, swaps, people))
@@ -814,15 +835,16 @@ public class RosterController implements RosterApiSpec {
         static PublishedCellBody from(RosterAssignment cell, PublishedSwaps swaps, RosterPeople people) {
             RosterSwap open = swaps.open().get(cell.key());
             RosterSwap applied = swaps.applied().get(cell.key());
+            UUID owner = people.userOf(cell.memberId());
             return new PublishedCellBody(
-                    cell.userId(),
+                    owner,
                     cell.date(),
                     cell.shiftId(),
                     cell.positionId(),
                     cell.origin(),
                     cell.waived(),
                     cell.forced(),
-                    open == null ? null : OpenSwapBody.of(open, cell.userId(), people),
+                    open == null ? null : OpenSwapBody.of(open, owner, people),
                     applied == null ? null : SwappedByBody.from(applied));
         }
     }
@@ -869,19 +891,22 @@ public class RosterController implements RosterApiSpec {
                     : new TodayShiftsResponse(
                             today.date(),
                             today.shifts().stream()
-                                    .map(shift -> DayShiftBody.from(shift, people))
+                                    .map(shift -> DayShiftBody.from(shift, today.accounts(), people))
                                     .toList());
         }
 
-        /** 그날 근무하는 사람 전부 — 이름·사진을 한 번에 묻는다. */
-        static List<UUID> userIdsOf(TodayShifts today) {
-            return today == null
-                    ? List.of()
-                    : today.shifts().stream()
-                            .flatMap(shift -> shift.people().stream())
-                            .map(RosterAssignment::userId)
-                            .distinct()
-                            .toList();
+        /** 그날 근무하는 사람 전부(근무 멤버 번호 → 회원 번호) — 이름·사진을 한 번에 묻는다. */
+        static MemberAccounts accountsOf(TodayShifts today) {
+            if (today == null) {
+                return MemberAccounts.NONE;
+            }
+            Map<UUID, UUID> working = new java.util.LinkedHashMap<>();
+            today.shifts().stream()
+                    .flatMap(shift -> shift.people().stream())
+                    .map(RosterAssignment::memberId)
+                    .distinct()
+                    .forEach(memberId -> working.put(memberId, today.accounts().userIdOf(memberId)));
+            return new MemberAccounts(working);
         }
     }
 
@@ -889,7 +914,7 @@ public class RosterController implements RosterApiSpec {
     public record DayShiftBody(
             String shiftId, String code, String name, String color, int headcount, List<ShiftPersonBody> people) {
 
-        static DayShiftBody from(TodayShifts.Shift shift, RosterPeople people) {
+        static DayShiftBody from(TodayShifts.Shift shift, MemberAccounts accounts, RosterPeople people) {
             return new DayShiftBody(
                     shift.shift().id(),
                     shift.shift().code(),
@@ -897,12 +922,15 @@ public class RosterController implements RosterApiSpec {
                     shift.shift().color(),
                     shift.headcount(),
                     shift.people().stream()
-                            .map(cell -> new ShiftPersonBody(
-                                    cell.userId(),
-                                    cell.positionId(),
-                                    people.name(cell.userId()),
-                                    people.photo(cell.userId()),
-                                    people.blocked(cell.userId())))
+                            .map(cell -> {
+                                UUID userId = accounts.userIdOf(cell.memberId());
+                                return new ShiftPersonBody(
+                                        userId,
+                                        cell.positionId(),
+                                        people.name(userId),
+                                        people.photo(userId),
+                                        people.blocked(userId));
+                            })
                             .toList());
         }
     }
@@ -945,7 +973,9 @@ public class RosterController implements RosterApiSpec {
                     summary.weekendDays(),
                     summary.teamAverageWeekendDays(),
                     summary.nightShifts(),
-                    summary.cells().stream().map(AssignmentBody::from).toList(),
+                    summary.cells().stream()
+                            .map(cell -> AssignmentBody.from(cell, summary.accounts()))
+                            .toList(),
                     summary.requestsMet(),
                     summary.requestsTotal(),
                     summary.unmet().stream()
@@ -1125,8 +1155,12 @@ public class RosterController implements RosterApiSpec {
         static RosterCheckResponse from(RosterCheck check) {
             return new RosterCheckResponse(
                     check.shortages().stream().map(ShortageBody::from).toList(),
-                    check.violations().stream().map(ViolationBody::from).toList(),
-                    check.tallies().stream().map(TallyBody::from).toList(),
+                    check.violations().stream()
+                            .map(violation -> ViolationBody.from(violation, check.accounts()))
+                            .toList(),
+                    check.tallies().stream()
+                            .map(tally -> TallyBody.from(tally, check.accounts()))
+                            .toList(),
                     check.openWarnings());
         }
     }
@@ -1157,14 +1191,17 @@ public class RosterController implements RosterApiSpec {
             List<AssignmentBody> cells,
             boolean waived) {
 
-        static ViolationBody from(ConditionViolation violation) {
+        /** @param accounts 어김의 사람·칸(근무 멤버 번호)을 회원 번호로 옮기는 짝 */
+        static ViolationBody from(ConditionViolation violation, MemberAccounts accounts) {
             return new ViolationBody(
                     violation.kind(),
-                    violation.userIds(),
+                    accounts.userIdsOf(violation.memberIds()),
                     violation.dates(),
                     violation.limit(),
                     violation.actual(),
-                    violation.cells().stream().map(AssignmentBody::from).toList(),
+                    violation.cells().stream()
+                            .map(cell -> AssignmentBody.from(cell, accounts))
+                            .toList(),
                     violation.waived());
         }
     }
@@ -1187,9 +1224,9 @@ public class RosterController implements RosterApiSpec {
             int requestsTotal,
             List<UnmetBody> unmet) {
 
-        static TallyBody from(MemberTally tally) {
+        static TallyBody from(MemberTally tally, MemberAccounts accounts) {
             return new TallyBody(
-                    tally.userId(),
+                    accounts.userIdOf(tally.memberId()),
                     tally.shifts(),
                     tally.days(),
                     tally.workedMinutes(),
@@ -1222,7 +1259,9 @@ public class RosterController implements RosterApiSpec {
                     found.positionId(),
                     found.required(),
                     found.assigned(),
-                    found.candidates().stream().map(CandidateBody::from).toList());
+                    found.candidates().stream()
+                            .map(candidate -> CandidateBody.from(candidate, found.accounts()))
+                            .toList());
         }
     }
 
@@ -1241,9 +1280,9 @@ public class RosterController implements RosterApiSpec {
             ViolationKind reason,
             boolean askable) {
 
-        static CandidateBody from(Candidate candidate) {
+        static CandidateBody from(Candidate candidate, MemberAccounts accounts) {
             return new CandidateBody(
-                    candidate.userId(),
+                    accounts.userIdOf(candidate.memberId()),
                     candidate.kind(),
                     candidate.shifts(),
                     candidate.breaks(),
@@ -1252,7 +1291,7 @@ public class RosterController implements RosterApiSpec {
                             : new SwapBody(
                                     candidate.swap().fromShiftId(),
                                     candidate.swap().fromPositionId(),
-                                    candidate.swap().fillers()),
+                                    accounts.userIdsOf(candidate.swap().fillers())),
                     candidate.reason(),
                     candidate.askable());
         }

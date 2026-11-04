@@ -92,8 +92,8 @@ public class QueueRosterSolve {
         for (RosterPrecheck.DayShortage day : precheck.days()) {
             List<UUID> unavailable = sheet.members().stream()
                     .filter(member -> member.canDo(day.positionId()))
-                    .map(RosterMember::userId)
-                    .filter(userId -> sheet.requests().has(userId, day.date(), RequestKind.UNAVAILABLE))
+                    .map(RosterMember::memberId)
+                    .filter(memberId -> sheet.requests().has(memberId, day.date(), RequestKind.UNAVAILABLE))
                     .toList();
             found.add(new SlotShortage(
                     day.date(), day.shiftId(), day.positionId(), day.needed(), day.available(), unavailable));
@@ -105,10 +105,10 @@ public class QueueRosterSolve {
     static List<RosterAssignment> workingCells(RosterSnapshot snapshot) {
         Set<UUID> working = snapshot.members().stream()
                 .filter(member -> !member.left())
-                .map(RosterMember::userId)
+                .map(RosterMember::memberId)
                 .collect(Collectors.toSet());
         return snapshot.assignments().stream()
-                .filter(cell -> working.contains(cell.userId()))
+                .filter(cell -> working.contains(cell.memberId()))
                 .toList();
     }
 }

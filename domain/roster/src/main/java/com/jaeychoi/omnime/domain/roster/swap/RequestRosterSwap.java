@@ -105,7 +105,8 @@ public class RequestRosterSwap {
                 from,
                 deadline,
                 candidatesOf(board, view.team(), userId, from, kind, rules, busy, now),
-                alertedAt);
+                alertedAt,
+                board.published().accounts());
     }
 
     /**
@@ -181,18 +182,18 @@ public class RequestRosterSwap {
         List<SwapCandidate> found = new ArrayList<>();
         for (RosterMember other : board.published().members()) {
             if (other.left()
-                    || other.userId().equals(userId)
-                    || !team.memberIds().contains(other.userId())
-                    || blocked.contains(other.userId())) {
+                    || other.isAccount(userId)
+                    || !team.memberIds().contains(other.accountId())
+                    || blocked.contains(other.accountId())) {
                 continue;
             }
             if (kind == SwapKind.SWAP) {
                 for (RosterAssignment theirs : board.cells()) {
-                    if (theirs.userId().equals(other.userId()) && swappable(board, from, theirs, rules, now)) {
+                    if (theirs.memberId().equals(other.memberId()) && swappable(board, from, theirs, rules, now)) {
                         found.add(classify(board, me, other, from, theirs, busy));
                     }
                 }
-            } else if (!board.worksOn(other.userId(), from.date())) {
+            } else if (!board.worksOn(other.memberId(), from.date())) {
                 found.add(classify(board, me, other, from, null, busy));
             }
         }
@@ -234,14 +235,14 @@ public class RequestRosterSwap {
                     cells.add(SwapCell.of(SwapCell.Side.FROM, from));
                     RosterAssignment to = null;
                     if (input.kind() == SwapKind.SWAP) {
-                        to = board.cell(target.userId(), input.toDate(), input.toShiftId())
+                        to = board.cell(target.memberId(), input.toDate(), input.toShiftId())
                                 .orElseThrow(() -> new InvalidRosterSwapException(
                                         Reason.CELL_NOT_FOUND, "the counterpart has no such shift"));
                         if (!distinct(board, from, to)) {
                             throw new InvalidRosterSwapException(Reason.SAME_SHIFT, "the swap changes nothing");
                         }
                         cells.add(SwapCell.of(SwapCell.Side.TO, to));
-                    } else if (board.worksOn(target.userId(), from.date())) {
+                    } else if (board.worksOn(target.memberId(), from.date())) {
                         throw new InvalidRosterSwapException(
                                 Reason.TARGET_WORKS_THAT_DAY, "the counterpart works that day");
                     }
@@ -249,8 +250,8 @@ public class RequestRosterSwap {
                         throw new InvalidRosterSwapException(
                                 Reason.POSITION_NOT_ALLOWED, "a member cannot work the position they would take");
                     }
-                    if (board.rules().unavailable(target.userId(), from.date())
-                            || (to != null && board.rules().unavailable(userId, to.date()))) {
+                    if (board.rules().unavailable(target.memberId(), from.date())
+                            || (to != null && board.rules().unavailable(me.memberId(), to.date()))) {
                         throw new InvalidRosterSwapException(
                                 Reason.MEMBER_UNAVAILABLE, "a member is unavailable on the day they would take");
                     }
@@ -266,15 +267,16 @@ public class RequestRosterSwap {
                             rosterId,
                             input.kind(),
                             userId,
-                            target.userId(),
+                            target.accountId(),
                             message,
                             deadline,
                             rules.ownerApproval(),
                             cells,
                             now);
-                    List<ConditionViolation> breaks = board.evaluate(swap.change());
+                    List<ConditionViolation> breaks = board.evaluate(swap.change(board.published()));
                     if (!breaks.isEmpty()) {
-                        throw new RosterSwapBreaksConditionsException(breaks);
+                        throw new RosterSwapBreaksConditionsException(
+                                breaks, board.published().accounts());
                     }
                     swaps.insert(swap);
                     events.requested(roster, swap);
@@ -338,14 +340,14 @@ public class RequestRosterSwap {
             RosterAssignment from,
             RosterAssignment theirs,
             Set<CellKey> busy) {
-        CellChange change = changeOf(me.userId(), other.userId(), from, theirs);
-        ShiftLoad load = board.rules().loadOf(change.applyTo(board.cells()), other.userId(), from.date());
+        CellChange change = changeOf(me.memberId(), other.memberId(), from, theirs);
+        ShiftLoad load = board.rules().loadOf(change.applyTo(board.cells()), other.memberId(), from.date());
         SwapCandidate.Reason reason = null;
         List<ConditionViolation> breaks = List.of();
         if (!other.canDo(from.positionId()) || (theirs != null && !me.canDo(theirs.positionId()))) {
             reason = SwapCandidate.Reason.POSITION_NOT_ALLOWED;
-        } else if (board.rules().unavailable(other.userId(), from.date())
-                || (theirs != null && board.rules().unavailable(me.userId(), theirs.date()))) {
+        } else if (board.rules().unavailable(other.memberId(), from.date())
+                || (theirs != null && board.rules().unavailable(me.memberId(), theirs.date()))) {
             reason = SwapCandidate.Reason.UNAVAILABLE;
         } else if (theirs != null && busy.contains(theirs.key())) {
             reason = SwapCandidate.Reason.SHIFT_BUSY;
@@ -353,10 +355,10 @@ public class RequestRosterSwap {
             breaks = board.evaluate(change);
             reason = breaks.isEmpty() ? null : SwapCandidate.Reason.BREAKS_CONDITIONS;
         }
-        return new SwapCandidate(other.userId(), theirs, reason, breaks, load);
+        return new SwapCandidate(other.accountId(), theirs, reason, breaks, load);
     }
 
-    /** 요청과 같은 바꿈({@link RosterSwap#changeOf}). */
+    /** 요청과 같은 바꿈({@link RosterSwap#changeOf}) — 두 사람은 근무 멤버 번호. */
     private static CellChange changeOf(UUID me, UUID other, RosterAssignment from, RosterAssignment theirs) {
         return RosterSwap.changeOf(
                 me,
@@ -376,8 +378,8 @@ public class RequestRosterSwap {
         if (from.date().equals(theirs.date()) && from.shiftId().equals(theirs.shiftId())) {
             return false;
         }
-        return board.cell(from.userId(), theirs.date(), theirs.shiftId()).isEmpty()
-                && board.cell(theirs.userId(), from.date(), from.shiftId()).isEmpty();
+        return board.cell(from.memberId(), theirs.date(), theirs.shiftId()).isEmpty()
+                && board.cell(theirs.memberId(), from.date(), from.shiftId()).isEmpty();
     }
 
     private Set<CellKey> busyCells(UUID rosterId) {
@@ -389,10 +391,11 @@ public class RequestRosterSwap {
 
     /** 내 근무 — 지금 근무할 멤버이고 게시본에 그 칸이 있다. */
     private static RosterAssignment ownCell(Board board, UUID userId, LocalDate date, String shiftId) {
-        if (board.member(userId).isEmpty() || date == null || shiftId == null) {
+        Optional<RosterMember> me = board.member(userId);
+        if (me.isEmpty() || date == null || shiftId == null) {
             throw new InvalidRosterSwapException(Reason.CELL_NOT_FOUND, "not your shift");
         }
-        return board.cell(userId, date, shiftId)
+        return board.cell(me.get().memberId(), date, shiftId)
                 .orElseThrow(() -> new InvalidRosterSwapException(Reason.CELL_NOT_FOUND, "not your shift"));
     }
 

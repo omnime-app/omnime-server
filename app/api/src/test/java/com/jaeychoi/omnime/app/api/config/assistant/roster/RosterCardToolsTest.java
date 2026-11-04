@@ -209,7 +209,7 @@ class RosterCardToolsTest {
                 new CellChange(
                         List.of(),
                         List.of(RosterAssignment.manual(
-                                world.junho,
+                                world.member(world.published.id(), world.junho),
                                 LocalDate.of(2026, 12, 11),
                                 RosterAgentWorld.CLOSE,
                                 RosterAgentWorld.BARISTA))),
@@ -270,7 +270,7 @@ class RosterCardToolsTest {
         world.confirm(world.owner, card, "{}");
 
         assertThat(world.rosters.snapshot(editing.id()).orElseThrow().assignments())
-                .anyMatch(cell -> cell.userId().equals(world.haeun));
+                .anyMatch(cell -> world.isAccount(cell.memberId(), world.haeun));
         assertThat(world.announced).isEmpty();
     }
 
@@ -292,8 +292,9 @@ class RosterCardToolsTest {
         PendingAction card = world.card(world.junho);
         assertThat(card.autoApplied()).isTrue();
         assertThat(card.summary()).isEqualTo("‘12월 뒤 근무표’ 신청에 3일을 칠했어요");
-        MemberRequest sent =
-                world.requests.find(world.requesting.id(), world.junho).orElseThrow();
+        MemberRequest sent = world.requests
+                .find(world.requesting.id(), world.member(world.requesting.id(), world.junho))
+                .orElseThrow();
         assertThat(sent.days())
                 .extracting(RequestDay::date)
                 .containsExactly(LocalDate.of(2026, 12, 19), LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 26));
@@ -304,8 +305,9 @@ class RosterCardToolsTest {
 
         world.actions.undo(world.junho, card.id());
 
-        MemberRequest back =
-                world.requests.find(world.requesting.id(), world.junho).orElseThrow();
+        MemberRequest back = world.requests
+                .find(world.requesting.id(), world.member(world.requesting.id(), world.junho))
+                .orElseThrow();
         assertThat(back.days()).isEmpty();
         assertThat(back.note()).isEqualTo("먼저 냈어요");
     }
@@ -326,9 +328,10 @@ class RosterCardToolsTest {
         PendingAction card = world.card(world.junho);
         assertThat(card.status()).isEqualTo(PendingAction.Status.PENDING);
         assertThat(card.autoApplied()).isFalse();
-        assertThat(world.requests.find(world.requesting.id(), world.junho)).isEmpty();
+        assertThat(world.requests.find(world.requesting.id(), world.member(world.requesting.id(), world.junho)))
+                .isEmpty();
         assertThat(world.requestStatus.status(world.owner, world.requesting.id()).members().stream()
-                        .filter(request -> request.userId().equals(world.junho))
+                        .filter(request -> world.isAccount(request.memberId(), world.junho))
                         .findFirst()
                         .orElseThrow()
                         .submitted())
@@ -341,7 +344,7 @@ class RosterCardToolsTest {
         world.confirm(world.junho, card, "{}");
 
         assertThat(world.requests
-                        .find(world.requesting.id(), world.junho)
+                        .find(world.requesting.id(), world.member(world.requesting.id(), world.junho))
                         .orElseThrow()
                         .submitted())
                 .isTrue();
@@ -365,8 +368,9 @@ class RosterCardToolsTest {
 
         world.confirm(world.junho, card, "{}");
 
-        MemberRequest sent =
-                world.requests.find(world.requesting.id(), world.junho).orElseThrow();
+        MemberRequest sent = world.requests
+                .find(world.requesting.id(), world.member(world.requesting.id(), world.junho))
+                .orElseThrow();
         assertThat(sent.days())
                 .extracting(RequestDay::date)
                 .containsExactly(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 24));
@@ -609,7 +613,7 @@ class RosterCardToolsTest {
                 new CellChange(
                         List.of(),
                         List.of(RosterAssignment.manual(
-                                world.minsu,
+                                world.member(world.published.id(), world.minsu),
                                 LocalDate.of(2026, 12, 8),
                                 RosterAgentWorld.CLOSE,
                                 RosterAgentWorld.BARISTA))),
@@ -726,7 +730,7 @@ class RosterCardToolsTest {
         assertThat(card.status()).isEqualTo(PendingAction.Status.PENDING);
         assertThat(card.autoApplied()).isFalse();
         assertThat(world.requests
-                        .find(world.requesting.id(), world.junho)
+                        .find(world.requesting.id(), world.member(world.requesting.id(), world.junho))
                         .orElseThrow()
                         .days())
                 .as("누르기 전에는 칠하지 않는다")
@@ -828,7 +832,8 @@ class RosterCardToolsTest {
 
     private Optional<RosterAssignment> publishedCell(UUID userId, LocalDate date) {
         return world.rosters.publishedSnapshot(world.published.id()).orElseThrow().assignments().stream()
-                .filter(cell -> cell.userId().equals(userId) && cell.date().equals(date))
+                .filter(cell ->
+                        world.isAccount(cell.memberId(), userId) && cell.date().equals(date))
                 .findFirst();
     }
 }

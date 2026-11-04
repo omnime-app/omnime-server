@@ -15,6 +15,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
@@ -96,13 +97,13 @@ public final class ListSwapCandidatesTool implements AgentTool {
                 "can_pick",
                 found.candidates().stream()
                         .filter(SwapCandidate::selectable)
-                        .map(candidate -> lineOf(roster, candidate, names))
+                        .map(candidate -> lineOf(roster, candidate, found.accounts(), names))
                         .toList());
         fields.put(
                 "cannot_pick",
                 found.candidates().stream()
                         .filter(candidate -> !candidate.selectable())
-                        .map(candidate -> lineOf(roster, candidate, names))
+                        .map(candidate -> lineOf(roster, candidate, found.accounts(), names))
                         .toList());
         if (found.ownerAlertedAt() != null) {
             fields.put("leader_already_told", true);
@@ -116,7 +117,8 @@ public final class ListSwapCandidatesTool implements AgentTool {
         return new ToolOutput(List.of(desk.entityOf(seat, fields)), notes);
     }
 
-    private Map<String, Object> lineOf(Roster roster, SwapCandidate candidate, Map<UUID, String> names) {
+    private Map<String, Object> lineOf(
+            Roster roster, SwapCandidate candidate, MemberAccounts accounts, Map<UUID, String> names) {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("name", names.getOrDefault(candidate.userId(), RosterDesk.HIDDEN_NAME));
         if (candidate.to() != null) {
@@ -132,7 +134,7 @@ public final class ListSwapCandidatesTool implements AgentTool {
             line.put(
                     "broken_rules",
                     candidate.violations().stream()
-                            .map(violation -> desk.violation(violation, names))
+                            .map(violation -> desk.violation(violation, accounts, names))
                             .toList());
         }
         if (candidate.load() != null) {

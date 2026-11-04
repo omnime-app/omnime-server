@@ -211,7 +211,10 @@ class RosterBenchFindingsTest {
                 new CellChange(
                         List.of(),
                         List.of(RosterAssignment.manual(
-                                world.owner, tenth, RosterAgentWorld.OPEN, RosterAgentWorld.BARISTA))),
+                                world.member(world.published.id(), world.owner),
+                                tenth,
+                                RosterAgentWorld.OPEN,
+                                RosterAgentWorld.BARISTA))),
                 false);
 
         JsonNode refused = world.json(world.call(
@@ -461,14 +464,18 @@ class RosterBenchFindingsTest {
     private CellChange minjiOn(LocalDate day) {
         return new CellChange(
                 List.of(),
-                List.of(RosterAssignment.manual(world.minji, day, RosterAgentWorld.OPEN, RosterAgentWorld.BARISTA)));
+                List.of(RosterAssignment.manual(
+                        world.member(world.published.id(), world.minji),
+                        day,
+                        RosterAgentWorld.OPEN,
+                        RosterAgentWorld.BARISTA)));
     }
 
     /** 민지의 그날 근무를 빼는 카드 — {@code replaces}가 있으면 고침이다. 13일은 민지 근무를 먼저 칠한다. */
     private PendingAction clearMinji(LocalDate day, String replaces) {
         boolean painted = world.rosters.publishedSnapshot(world.published.id()).orElseThrow().assignments().stream()
-                .anyMatch(
-                        cell -> cell.userId().equals(world.minji) && cell.date().equals(day));
+                .anyMatch(cell -> world.isAccount(cell.memberId(), world.minji)
+                        && cell.date().equals(day));
         if (!painted) {
             world.editCells.apply(world.owner, world.published.id(), minjiOn(day), false);
         }

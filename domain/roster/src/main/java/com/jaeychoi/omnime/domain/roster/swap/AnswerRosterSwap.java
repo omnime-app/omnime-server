@@ -95,9 +95,12 @@ public class AnswerRosterSwap {
             if (closed.isPresent()) {
                 return closed.get();
             }
-            List<ConditionViolation> breaks = board.evaluate(current.change());
+            List<ConditionViolation> breaks = board.evaluate(current.change(board.published()));
             if (!breaks.isEmpty()) {
-                return new Outcome(current, new RosterSwapBreaksConditionsException(breaks));
+                return new Outcome(
+                        current,
+                        new RosterSwapBreaksConditionsException(
+                                breaks, board.published().accounts()));
             }
             return accepted(locked, board, team, current, current.status(), userId, now);
         });
@@ -123,7 +126,8 @@ public class AnswerRosterSwap {
             return new Outcome(next, null);
         }
         RosterSwap accepted = current.accepted(SwapStatus.APPLIED, now);
-        return new Outcome(apply(locked, board, accepted, expected, current.change(), userId, now), null);
+        return new Outcome(
+                apply(locked, board, accepted, expected, current.change(board.published()), userId, now), null);
     }
 
     /**
@@ -157,18 +161,21 @@ public class AnswerRosterSwap {
             }
             SwapCell from = current.fromCell();
             RosterMember taker = board.member(userId).orElseThrow();
-            if (board.worksOn(userId, from.date())
+            if (board.worksOn(taker.memberId(), from.date())
                     || !taker.canDo(from.positionId())
-                    || board.rules().unavailable(userId, from.date())) {
+                    || board.rules().unavailable(taker.memberId(), from.date())) {
                 return new Outcome(
                         current,
                         new RosterSwapStateException(
                                 swapId, current.status(), RosterSwapStateException.Reason.CANNOT_TAKE));
             }
             RosterSwap mine = current.takenBy(userId, now);
-            List<ConditionViolation> breaks = board.evaluate(mine.change());
+            List<ConditionViolation> breaks = board.evaluate(mine.change(board.published()));
             if (!breaks.isEmpty()) {
-                return new Outcome(current, new RosterSwapBreaksConditionsException(breaks));
+                return new Outcome(
+                        current,
+                        new RosterSwapBreaksConditionsException(
+                                breaks, board.published().accounts()));
             }
             if (!swaps.take(swapId, userId, now)) {
                 return new Outcome(current, taken(current));
@@ -289,10 +296,13 @@ public class AnswerRosterSwap {
             if (closed.isPresent()) {
                 return closed.get();
             }
-            CellChange change = current.change();
+            CellChange change = current.change(board.published());
             List<ConditionViolation> breaks = board.evaluate(change);
             if (!breaks.isEmpty() && !forced) {
-                return new Outcome(current, new RosterSwapBreaksConditionsException(breaks));
+                return new Outcome(
+                        current,
+                        new RosterSwapBreaksConditionsException(
+                                breaks, board.published().accounts()));
             }
             boolean force = !breaks.isEmpty();
             RosterSwap decided = current.decided(SwapStatus.APPLIED, ownerId, force, now);

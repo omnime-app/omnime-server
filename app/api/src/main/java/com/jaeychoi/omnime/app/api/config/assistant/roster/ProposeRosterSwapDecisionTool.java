@@ -22,6 +22,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.swap.AnswerRosterSwap;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 import com.jaeychoi.omnime.domain.roster.swap.SwapView;
@@ -179,8 +180,8 @@ public final class ProposeRosterSwapDecisionTool implements AgentTool, ActionHan
             ArrayNode cells = item.putArray("cells");
             view.swap().cells().forEach(cell -> cells.addObject()
                     .put("side", cell.side().name())
-                    .put("userId", cell.userId().toString())
-                    .put("name", people.getOrDefault(cell.userId(), ""))
+                    .put("userId", String.valueOf(view.swap().ownerOf(cell)))
+                    .put("name", people.getOrDefault(view.swap().ownerOf(cell), ""))
                     .put("date", cell.date().toString())
                     .put(
                             "label",
@@ -189,7 +190,11 @@ public final class ProposeRosterSwapDecisionTool implements AgentTool, ActionHan
             item.set(
                     "violations",
                     desk.violationsJson(
-                            view.check() == null ? List.of() : view.check().violations(), people));
+                            view.check() == null ? List.of() : view.check().violations(),
+                            view.check() == null
+                                    ? MemberAccounts.NONE
+                                    : view.check().accounts(),
+                            people));
         }
         shown.set(
                 "open",

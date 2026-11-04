@@ -222,6 +222,8 @@ public final class EncryptedColumnScrubber {
                 "schedules.shift_name");
         // varchar(10) — 빈칸 없이 짧게(종류99999까지 7자).
         plain("category-name", "종류%d", "schedule_categories.name");
+        // 모임장이 넣은 비회원 이름(근무표 임시 멤버, 11-04) — 사람 이름이라 가짜 값으로. 근무표 안 유일이 남는다(같은 값 → 같은 가짜 값).
+        plain("roster-guest", "임시 %d", "roster_member_guests.name");
         plain("store-notification", "notification-%d", "store_notifications.notification_id");
         plain("object-key", "scrubbed/asset-%d", "assets.object_key");
         // 앱스토어 거래 id — 알림·구매·구독 상태가 같은 값으로 잇는다.

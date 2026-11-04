@@ -186,8 +186,8 @@ class JdbcRostersTest {
         UUID seoyeon = user();
         Roster roster = roster(RosterMode.DIRECT, null);
         List<RosterMember> members = List.of(
-                new RosterMember(minji, List.of(BARISTA, CASHIER), 3, MemberJoin.START),
-                new RosterMember(seoyeon, List.of(), null, MemberJoin.START));
+                new RosterMember(minji, minji, List.of(BARISTA, CASHIER), 3, MemberJoin.START),
+                new RosterMember(seoyeon, seoyeon, List.of(), null, MemberJoin.START));
         List<DayDemand> demands = List.of(new DayDemand(DEC_1.plusDays(23), OPEN, BARISTA, 0));
 
         rosters.insert(roster, members, demands);
@@ -209,8 +209,8 @@ class JdbcRostersTest {
         rosters.insert(
                 first,
                 List.of(
-                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
-                        new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.START)),
+                        new RosterMember(minji, minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(seoyeon, seoyeon, List.of(BARISTA), null, MemberJoin.START)),
                 List.of());
         com.jaeychoi.omnime.domain.roster.RosterDetails details =
                 new com.jaeychoi.omnime.domain.roster.RosterDetails("성수점", "앞치마", List.of(60, -420));
@@ -244,19 +244,24 @@ class JdbcRostersTest {
         RosterSnapshot draft = rosters.snapshot(first.id()).orElseThrow();
         assertThat(draft.assignments())
                 .as("다음 다듬기 revision으로 옮긴 칸도 조건 무시 표시를 든다")
-                .filteredOn(cell -> cell.userId().equals(minji))
+                .filteredOn(cell -> cell.memberId().equals(minji))
                 .singleElement()
                 .satisfies(cell -> assertThat(cell.forced()).isTrue());
 
         Roster second = roster(RosterMode.DIRECT, null);
-        rosters.insert(second, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
-        com.jaeychoi.omnime.domain.roster.PublishedNeighbours around =
+        rosters.insert(
+                second, List.of(new RosterMember(minji, minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        com.jaeychoi.omnime.domain.roster.PublishedNeighbours.Accounts around =
                 rosters.neighbours(teamId, second.id(), DEC_1.minusDays(7), DEC_1.plusDays(40));
-        assertThat(around.of(minji)).singleElement().satisfies(shift -> {
-            assertThat(shift.date()).isEqualTo(DEC_1);
-            assertThat(shift.shift().id()).isEqualTo(OPEN);
-        });
-        assertThat(around.coveredFor(minji)).contains(DEC_1, DEC_1.plusDays(30));
+        assertThat(around.shifts())
+                .as("이웃은 회원 번호로 읽는다")
+                .filteredOn(shift -> shift.userId().equals(minji))
+                .singleElement()
+                .satisfies(shift -> {
+                    assertThat(shift.date()).isEqualTo(DEC_1);
+                    assertThat(shift.shift().id()).isEqualTo(OPEN);
+                });
+        assertThat(around.covered().get(minji)).contains(DEC_1, DEC_1.plusDays(30));
         assertThat(rosters.neighbours(teamId, first.id(), DEC_1, DEC_1.plusDays(30))
                         .shifts())
                 .as("다듬는 중인 근무표는 이웃이 아니다")
@@ -284,17 +289,18 @@ class JdbcRostersTest {
         });
         assertThat(rosters.rostersWithMember(teamId, seoyeon)).isEmpty();
         assertThat(rosters.rostersWithMember(teamId, minji)).containsExactlyInAnyOrder(first.id(), second.id());
-        assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30))
-                        .of(seoyeon))
+        assertThat(rosters.neighbours(teamId, second.id(), DEC_1, DEC_1.plusDays(30)).shifts().stream()
+                        .filter(shift -> shift.userId().equals(seoyeon))
+                        .toList())
                 .as("떠난 멤버의 칸은 이웃으로 세지 않는다")
                 .isEmpty();
 
         rosters.locked(first.id(), locked -> {
-            locked.saveMember(new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.ADDED_LATER), NOW);
+            locked.saveMember(new RosterMember(seoyeon, seoyeon, List.of(BARISTA), null, MemberJoin.ADDED_LATER), NOW);
             return true;
         });
         assertThat(rosters.snapshot(first.id()).orElseThrow().members())
-                .filteredOn(member -> member.userId().equals(seoyeon))
+                .filteredOn(member -> member.accountId().equals(seoyeon))
                 .singleElement()
                 .satisfies(member -> {
                     assertThat(member.left()).isFalse();
@@ -311,7 +317,8 @@ class JdbcRostersTest {
     void republishingARetiredCellsScheduleRevivesThatCell() {
         UUID minji = user();
         Roster roster = roster(RosterMode.DIRECT, null);
-        rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        rosters.insert(
+                roster, List.of(new RosterMember(minji, minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
         UUID kept = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone) VALUES (?, ?, ?, now(), 'Asia/Seoul')",
@@ -351,7 +358,7 @@ class JdbcRostersTest {
 
     private RosterMember rowOf(Roster roster, UUID userId) {
         return rosters.snapshot(roster.id()).orElseThrow().members().stream()
-                .filter(member -> member.userId().equals(userId))
+                .filter(member -> member.accountId().equals(userId))
                 .findFirst()
                 .orElseThrow();
     }
@@ -370,13 +377,14 @@ class JdbcRostersTest {
     void replacesDaysInTheDraftOnlyAndCountsEachDraftChange() {
         UUID minji = user();
         Roster roster = roster(RosterMode.DIRECT, null);
-        rosters.insert(roster, List.of(new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
+        rosters.insert(
+                roster, List.of(new RosterMember(minji, minji, List.of(BARISTA), null, MemberJoin.START)), List.of());
         assertThat(rosters.locked(roster.id(), locked -> locked.linkedCells(0)).orElseThrow())
                 .as("게시 전의 게시본(0)은 빈 판이다 — 게시 전 근무표의 바로 고치기가 409로 끝나기 전에 읽는다")
                 .isEmpty();
         jdbc.update(
                 """
-                INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin,
+                INSERT INTO roster_cells (id, roster_id, member_id, work_date, shift_type_id, position_id, origin,
                                           created_at, updated_at)
                 SELECT ?, r.id, ?, ?, st.id, p.id, 'MANUAL', now(), now()
                   FROM rosters r
@@ -431,8 +439,8 @@ class JdbcRostersTest {
         rosters.insert(
                 roster,
                 List.of(
-                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
-                        new RosterMember(doyun, List.of(BARISTA), null, MemberJoin.START)),
+                        new RosterMember(minji, minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(doyun, doyun, List.of(BARISTA), null, MemberJoin.START)),
                 List.of(new DayDemand(DEC_1, OPEN, BARISTA, 3)));
         rosters.locked(roster.id(), locked -> {
             locked.replaceDays(
@@ -458,10 +466,10 @@ class JdbcRostersTest {
         RosterSnapshot snapshot = rosters.snapshot(roster.id()).orElseThrow();
         assertThat(waived).isEqualTo(1);
         assertThat(snapshot.assignments()).singleElement().satisfies(cell -> {
-            assertThat(cell.userId()).isEqualTo(minji);
+            assertThat(cell.memberId()).isEqualTo(minji);
             assertThat(cell.waived()).isTrue();
         });
-        assertThat(snapshot.members()).extracting(RosterMember::userId).containsExactly(minji);
+        assertThat(snapshot.members()).extracting(RosterMember::memberId).containsExactly(minji);
         assertThat(snapshot.dayDemands()).containsExactly(new DayDemand(DEC_1, CLOSE, CASHIER, 0));
         assertThat(snapshot.roster().status()).isEqualTo(RosterStatus.EDITING);
         assertThat(snapshot.roster().updatedAt()).isEqualTo(NOW.plusSeconds(5));
@@ -499,8 +507,8 @@ class JdbcRostersTest {
         rosters.insert(
                 roster,
                 List.of(
-                        new RosterMember(people.get(0), List.of(BARISTA), null, MemberJoin.START),
-                        new RosterMember(people.get(1), List.of(BARISTA), null, MemberJoin.START)),
+                        new RosterMember(people.get(0), people.get(0), List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(people.get(1), people.get(1), List.of(BARISTA), null, MemberJoin.START)),
                 List.of());
         EditRosterMembers edit = new EditRosterMembers(
                 rosters,
@@ -533,7 +541,7 @@ class JdbcRostersTest {
     @Test
     void staysWhenSomeoneTriesToDeleteItsTeam() {
         Roster roster = roster(RosterMode.DIRECT, null);
-        rosters.insert(roster, List.of(new RosterMember(user(), List.of(), null, MemberJoin.START)), List.of());
+        rosters.insert(roster, List.of(RosterMember.newAccount(user(), List.of(), null, MemberJoin.START)), List.of());
 
         assertThatThrownBy(() -> jdbc.update("DELETE FROM teams WHERE id = ?", teamId))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);

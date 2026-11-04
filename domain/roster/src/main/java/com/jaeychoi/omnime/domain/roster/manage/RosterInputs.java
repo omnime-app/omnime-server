@@ -23,9 +23,11 @@ import com.jaeychoi.omnime.domain.roster.RosterTeam;
 record RosterInputs(Roster roster, RosterLimits limits) {
 
     /**
+     * 입력을 멤버 줄로 — 이미 이 근무표에 있는 회원이면({@code existing}) 그 근무 멤버 번호를 그대로 쓰고, 처음이면 새 번호를 받는다.
+     *
      * @throws InvalidRosterException 모임 멤버가 아니거나, 없는 포지션이거나, 한 주 최대가 0~7 밖이다
      */
-    RosterMember member(RosterTeam team, MemberInput input, MemberJoin joined) {
+    RosterMember member(RosterTeam team, MemberInput input, MemberJoin joined, RosterMember existing) {
         if (input.userId() == null || !team.memberIds().contains(input.userId())) {
             throw new InvalidRosterException(Reason.NOT_TEAM_MEMBER, "roster members must be team members");
         }
@@ -41,7 +43,9 @@ record RosterInputs(Roster roster, RosterLimits limits) {
         if (weeklyMax != null && (weeklyMax < 0 || weeklyMax > RosterMember.MAX_WEEKLY_DAYS)) {
             throw new InvalidRosterException(Reason.INVALID_WEEKLY_MAX, "weekly max must be between 0 and 7");
         }
-        return new RosterMember(input.userId(), positions, weeklyMax, joined);
+        return existing == null
+                ? RosterMember.newAccount(input.userId(), positions, weeklyMax, joined)
+                : new RosterMember(existing.memberId(), input.userId(), positions, weeklyMax, joined);
     }
 
     /** @throws InvalidRosterException 근무할 멤버가 상한(사람 수·사람 × 날 수)을 넘는다(S7) */

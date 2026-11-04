@@ -74,7 +74,7 @@ class RosterRulesChangeTest {
 
         assertThat(found).singleElement().satisfies(violation -> {
             assertThat(violation.kind()).isEqualTo(ViolationKind.MIN_REST_HOURS);
-            assertThat(violation.userIds()).containsExactly(SEOYEON);
+            assertThat(violation.memberIds()).containsExactly(SEOYEON);
             assertThat(violation.limit()).isEqualTo(11);
             assertThat(violation.actual()).isEqualTo(8);
         });
@@ -139,9 +139,9 @@ class RosterRulesChangeTest {
 
     private static RosterRules rules(RuleBook book, List<RosterAssignment> cells, PublishedNeighbours neighbours) {
         List<RosterMember> members = List.of(
-                new RosterMember(MINJI, List.of(BARISTA), null, MemberJoin.START),
-                new RosterMember(SEOYEON, List.of(BARISTA, CASHIER), null, MemberJoin.START),
-                new RosterMember(HAEUN, List.of(BARISTA), null, MemberJoin.START));
+                new RosterMember(MINJI, MINJI, List.of(BARISTA), null, MemberJoin.START),
+                new RosterMember(SEOYEON, SEOYEON, List.of(BARISTA, CASHIER), null, MemberJoin.START),
+                new RosterMember(HAEUN, HAEUN, List.of(BARISTA), null, MemberJoin.START));
         return new RosterRules(new RosterSheet(MON, SUN, book, members, List.of(), cells, Set.of(), neighbours));
     }
 

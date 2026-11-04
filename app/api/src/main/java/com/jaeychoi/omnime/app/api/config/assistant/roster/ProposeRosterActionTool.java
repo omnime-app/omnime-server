@@ -27,7 +27,6 @@ import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.PublishedRoster;
-import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
 import com.jaeychoi.omnime.domain.roster.request.RequestStatus;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
 import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
@@ -150,7 +149,7 @@ public final class ProposeRosterActionTool implements AgentTool, ActionHandler {
         RequestStatus status = requests.status(me, roster.id());
         List<UUID> notSent = status.members().stream()
                 .filter(request -> !request.submitted())
-                .map(MemberRequest::userId)
+                .map(status::accountOf)
                 .filter(userId -> !userId.equals(me))
                 .toList();
         if (action.equals("REMIND") && notSent.isEmpty()) {
@@ -231,7 +230,7 @@ public final class ProposeRosterActionTool implements AgentTool, ActionHandler {
             List<RosterAssignment> cells =
                     published.table(me, roster.id()).snapshot().assignments();
             long people =
-                    cells.stream().map(RosterAssignment::userId).distinct().count();
+                    cells.stream().map(RosterAssignment::memberId).distinct().count();
             shown.put("members", people).put("shifts", cells.size());
             shown.put("warning", "근무표를 지우면 멤버 " + people + "명의 근무 " + cells.size() + "개도 사라져요.");
             shown.set("open", desk.screen("roster_table", roster));

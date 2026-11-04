@@ -64,14 +64,11 @@ public class EditRosterMembers {
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireChangeable(snapshot.roster());
                     RosterInputs inputs = new RosterInputs(roster, limits);
-                    RosterMember existing = snapshot.members().stream()
-                            .filter(member -> member.userId().equals(input.userId()))
-                            .findFirst()
-                            .orElse(null);
+                    RosterMember existing = snapshot.memberOf(input.userId()).orElse(null);
                     MemberJoin joined = existing != null
                             ? existing.joined()
                             : roster.status() == RosterStatus.DRAFT ? MemberJoin.START : MemberJoin.ADDED_LATER;
-                    RosterMember member = inputs.member(team, input, joined);
+                    RosterMember member = inputs.member(team, input, joined, existing);
                     if (existing == null || existing.left()) {
                         long active = snapshot.members().stream()
                                 .filter(row -> !row.left())
@@ -92,31 +89,34 @@ public class EditRosterMembers {
      * 줄이면 아무것도 하지 않는다. 그리고 <b>그 사람의 앞으로의 근무를 바로 캘린더에서 지우고</b> "빠졌어요"를 알린다 — 근무표에서 빠진 순간부터
      * 근무표를 못 보는데 캘린더에만 남으면 안 된다. 알림 열쇠는 다음 게시 revision의 것이라 그 revision을 게시할 때 같은 사람에게 다시 가지 않는다.
      *
+     * @param targetUserId 뺄 사람의 회원 번호
      * @throws InvalidRosterException 근무할 멤버가 아니다
      */
-    public void remove(UUID userId, UUID rosterId, UUID memberId) {
+    public void remove(UUID userId, UUID rosterId, UUID targetUserId) {
         gate.writable(userId, rosterId);
         Instant now = clock.instant();
         rosters.locked(rosterId, locked -> {
                     RosterTeam team = gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireChangeable(snapshot.roster());
-                    RosterMember row = snapshot.members().stream()
-                            .filter(member -> member.userId().equals(memberId))
-                            .findFirst()
+                    RosterMember row = snapshot.memberOf(targetUserId)
                             .orElseThrow(() -> new InvalidRosterException(
                                     Reason.NOT_ROSTER_MEMBER, "not a member of this roster"));
                     if (!roster.isPublished()) {
-                        locked.removeMember(memberId, roster.draftRevision(), now);
+                        locked.removeMember(row.memberId(), roster.draftRevision(), now);
                         return true;
                     }
                     if (row.left()) {
                         return true;
                     }
                     locked.markLeft(
-                            memberId, roster.draftRevision(), roster.firstChangeableDay(now), LeftReason.REMOVED, now);
-                    staleSwaps.memberLeft(roster, memberId, now);
-                    leavePublished(locked, roster, team, userId, memberId, now);
+                            row.memberId(),
+                            roster.draftRevision(),
+                            roster.firstChangeableDay(now),
+                            LeftReason.REMOVED,
+                            now);
+                    staleSwaps.memberLeft(roster, row.accountId(), now);
+                    leavePublished(locked, roster, team, userId, row, now);
                     return true;
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
@@ -142,23 +142,26 @@ public class EditRosterMembers {
         for (RosterSummary summary : rosters.listByTeam(teamId)) {
             boolean left = rosters.locked(summary.roster().id(), locked -> {
                         RosterSnapshot snapshot = locked.snapshot();
-                        if (snapshot.members().stream()
-                                .anyMatch(member -> member.userId().equals(userId) && member.removed())) {
-                            // 모임장이 뺀 뒤 모임을 떠났다 — 이제 "탈퇴한 멤버"다. 칸은 뺄 때 이미 비웠다.
-                            locked.markRemovedRowTeamLeft(userId);
+                        RosterMember row = snapshot.memberOf(userId).orElse(null);
+                        if (row == null) {
                             return false;
                         }
-                        if (snapshot.members().stream()
-                                .noneMatch(member -> member.userId().equals(userId) && !member.left())) {
+                        if (row.removed()) {
+                            // 모임장이 뺀 뒤 모임을 떠났다 — 이제 "탈퇴한 멤버"다. 칸은 뺄 때 이미 비웠다.
+                            locked.markRemovedRowTeamLeft(row.memberId());
+                            return false;
+                        }
+                        if (row.left()) {
                             return false;
                         }
                         Roster roster = snapshot.roster();
                         LocalDate today = LocalDate.ofInstant(
                                 now, roster.timezone() == null ? ZoneOffset.UTC : roster.timezone());
-                        int emptied = locked.markLeft(userId, roster.draftRevision(), today, LeftReason.TEAM_LEFT, now);
+                        int emptied = locked.markLeft(
+                                row.memberId(), roster.draftRevision(), today, LeftReason.TEAM_LEFT, now);
                         staleSwaps.memberLeft(roster, userId, now);
                         if (roster.isPublished()) {
-                            removeUpcomingShifts(locked, roster, userId, userId, now);
+                            removeUpcomingShifts(locked, roster, row.memberId(), userId, now);
                         }
                         if (emptied > 0) {
                             events.memberLeft(new RosterMemberLeft(
@@ -173,29 +176,31 @@ public class EditRosterMembers {
     }
 
     private void leavePublished(
-            LockedRoster locked, Roster roster, RosterTeam team, UUID actor, UUID memberId, Instant now) {
-        if (removeUpcomingShifts(locked, roster, memberId, actor, now) == 0) {
+            LockedRoster locked, Roster roster, RosterTeam team, UUID actor, RosterMember member, Instant now) {
+        if (removeUpcomingShifts(locked, roster, member.memberId(), actor, now) == 0) {
             return;
         }
-        if (!memberId.equals(actor) && team.memberIds().contains(memberId)) {
+        UUID userId = member.accountId();
+        if (!userId.equals(actor) && team.memberIds().contains(userId)) {
             events.announce(new RosterAnnouncement(
                     roster.id(),
                     roster.teamId(),
                     roster.title(),
                     roster.draftRevision(),
                     actor,
-                    List.of(new RosterNotice(memberId, RosterNotice.Kind.REMOVED, 0, List.of()))));
+                    List.of(new RosterNotice(userId, RosterNotice.Kind.REMOVED, 0, List.of()))));
         }
     }
 
-    /** 게시된 revision에서 이 사람의 앞으로 근무를 지운다. @return 게시된 revision에 있던 이 사람의 칸 수 */
+    /** 게시된 revision에서 이 사람(근무 멤버 번호)의 앞으로 근무를 지운다. @return 게시된 revision에 있던 이 사람의 칸 수 */
     private int removeUpcomingShifts(LockedRoster locked, Roster roster, UUID memberId, UUID by, Instant now) {
+        UUID ownerId = locked.snapshot().accountOf(memberId).orElseThrow();
         List<LinkedCell> mine = locked.linkedCells(roster.publishedRevision()).stream()
-                .filter(linked -> linked.cell().userId().equals(memberId))
+                .filter(linked -> linked.cell().memberId().equals(memberId))
                 .toList();
         mine.stream()
                 .filter(linked -> linked.scheduleId() != null)
-                .filter(linked -> ShiftEntry.of(roster, linked.cell(), roster.timezone())
+                .filter(linked -> ShiftEntry.of(roster, linked.cell(), ownerId, roster.timezone())
                         .startAt()
                         .toInstant()
                         .isAfter(now))

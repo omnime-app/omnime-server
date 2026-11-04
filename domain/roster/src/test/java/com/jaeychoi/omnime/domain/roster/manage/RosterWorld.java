@@ -302,6 +302,27 @@ final class RosterWorld {
         blocked.computeIfAbsent(b, any -> new HashSet<>()).add(a);
     }
 
+    /**
+     * 이 근무표에서 그 회원의 근무 멤버 번호. 새로 넣은 멤버는 회원 번호와 다른 번호를 받는다 — 칸·신청·계산 결과를 회원으로 가리킬 때 쓴다.
+     */
+    UUID member(UUID rosterId, UUID userId) {
+        return rosters.snapshot(rosterId)
+                .flatMap(snapshot -> snapshot.memberOf(userId))
+                .map(com.jaeychoi.omnime.domain.roster.RosterMember::memberId)
+                .orElseThrow(() -> new IllegalStateException("not a member of roster " + rosterId + ": " + userId));
+    }
+
+    /** 칸·신청의 근무 멤버 번호가 가리키는 회원 번호 — 칸을 회원으로 읽는 시험이 쓴다. */
+    UUID accountOf(UUID memberId) {
+        return rosters.accountOfMember(memberId)
+                .orElseThrow(() -> new IllegalStateException("no roster member " + memberId));
+    }
+
+    /** 이 칸(근무 멤버 번호)이 그 회원의 것인가. */
+    boolean isAccount(UUID memberId, UUID userId) {
+        return rosters.accountOfMember(memberId).map(userId::equals).orElse(false);
+    }
+
     MemberInput barista(UUID userId) {
         return new MemberInput(userId, List.of(RosterFixtures.BARISTA), null);
     }

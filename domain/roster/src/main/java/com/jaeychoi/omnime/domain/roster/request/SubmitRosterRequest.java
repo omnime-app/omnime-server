@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
 import com.jaeychoi.omnime.domain.roster.Roster;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
@@ -45,10 +46,11 @@ public class SubmitRosterRequest {
     public RequestSheet view(UUID userId, UUID rosterId) {
         RosterSnapshot snapshot = visible(userId, rosterId);
         Roster roster = snapshot.roster();
+        UUID memberId = requireVisible(snapshot, userId).memberId();
         return new RequestSheet(
                 roster,
                 RequestLimits.of(roster.rules(), roster.days()),
-                requests.find(rosterId, userId).orElse(MemberRequest.empty(userId)),
+                requests.find(rosterId, memberId).orElse(MemberRequest.empty(memberId)),
                 roster.acceptingRequests(clock.instant()));
     }
 
@@ -68,7 +70,7 @@ public class SubmitRosterRequest {
         return rosters.locked(rosterId, locked -> {
                     teams.requireActiveMember(userId, teamId);
                     RosterSnapshot snapshot = locked.snapshot();
-                    requireVisible(snapshot, userId);
+                    RosterMember member = requireVisible(snapshot, userId);
                     Roster roster = snapshot.roster();
                     Instant now = clock.instant();
                     if (!roster.acceptingRequests(now)) {
@@ -77,7 +79,7 @@ public class SubmitRosterRequest {
                     }
                     RequestLimits limits = RequestLimits.of(roster.rules(), roster.days());
                     MemberRequest request = new MemberRequest(
-                            userId,
+                            member.memberId(),
                             daysOf(roster, input.days(), limits),
                             desiredOf(roster, input.desiredShiftCount()),
                             noteOf(input.note()),
@@ -96,13 +98,15 @@ public class SubmitRosterRequest {
         return snapshot;
     }
 
-    private static void requireVisible(RosterSnapshot snapshot, UUID userId) {
+    /** 이 회원이 신청을 볼 수 있는 근무할 멤버인가. @return 그 멤버 줄 */
+    private static RosterMember requireVisible(RosterSnapshot snapshot, UUID userId) {
         Roster roster = snapshot.roster();
-        boolean member =
-                snapshot.members().stream().anyMatch(row -> row.userId().equals(userId) && !row.left());
-        if (!member || roster.mode() != RosterMode.REQUESTS || roster.status() == RosterStatus.DRAFT) {
+        RosterMember member =
+                snapshot.memberOf(userId).filter(row -> !row.left()).orElse(null);
+        if (member == null || roster.mode() != RosterMode.REQUESTS || roster.status() == RosterStatus.DRAFT) {
             throw new RosterNotFoundException(roster.id());
         }
+        return member;
     }
 
     private static List<RequestDay> daysOf(Roster roster, List<RequestDay> days, RequestLimits limits) {
