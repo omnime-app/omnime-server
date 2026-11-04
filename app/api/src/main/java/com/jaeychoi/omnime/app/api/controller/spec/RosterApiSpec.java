@@ -9,8 +9,12 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.RosterController.AssignmentsRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.CellCandidatesResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterController.ConversionPreviewResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.DayDemandBody;
 import com.jaeychoi.omnime.app.api.controller.RosterController.DayDemandRequest;
+import com.jaeychoi.omnime.app.api.controller.RosterController.GuestConversionRequest;
+import com.jaeychoi.omnime.app.api.controller.RosterController.GuestEntry;
+import com.jaeychoi.omnime.app.api.controller.RosterController.GuestPairsRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.MyRosterSummaryResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.PublishedCellsRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.PublishedCellsResponse;
@@ -60,6 +64,8 @@ public interface RosterApiSpec {
                     근무할 멤버(members)는 모임 멤버만, 포지션은 규칙에 있는 것만, weeklyMaxDays 0~7. **근무표당 20명, 멤버 × 기간 일수
                     1,240까지**(설정값 — 앱은 GET /v1/me/plan의 limits.maxRosterMembers·maxRosterPeriodDays·maxRosterMemberDays로 읽는다). 특정 날 인원(dayDemands)은 기간 안, 0~99(0이면 그날 그 칸은 근무 없음).
                     location(100자)·notes(일정 메모 한도)·reminderMinutesBefore(일정 미리 알림 범위)는 게시하면 근무 일정에 실린다.
+                    임시 멤버(guests — 이름 1~20자, 서로 겹치지 않음)는 상한에 함께 든다. 근무 규칙의 근무 짝은 둘 다 근무할 멤버인 것만 담기고,
+                    guestPairs(임시 멤버가 든 짝 — 사람은 userId 또는 같은 요청의 guestName, 하나 이상이 임시 멤버)가 그 뒤에 붙는다(합쳐 20개).
                     """
                             + OWNER_ERRORS)
     @ApiResponse(responseCode = "201", description = "만든 근무표 전체")
@@ -70,7 +76,9 @@ public interface RosterApiSpec {
                     + " ROSTER_INVALID_WEEKLY_MAX · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_INVALID_COUNT · ROSTER_DUPLICATE_CELL ·"
                     + " ROSTER_REQUEST_DEADLINE_NOT_ALLOWED · ROSTER_UNKNOWN_SHIFT · ROSTER_UNKNOWN_POSITION ·"
                     + " ROSTER_LOCATION_TOO_LONG · ROSTER_NOTES_TOO_LONG · ROSTER_INVALID_REMINDER · ROSTER_INVALID_DEADLINE ·"
-                    + " ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE")
+                    + " ROSTER_TIMEZONE_REQUIRED · ROSTER_INVALID_TIMEZONE · ROSTER_GUEST_NAME_BLANK · ROSTER_GUEST_NAME_TOO_LONG ·"
+                    + " ROSTER_DUPLICATE_GUEST_NAME · ROSTER_NOT_ROSTER_MEMBER(짝의 사람) · ROSTER_RULES_INVALID_PAIR ·"
+                    + " ROSTER_RULES_TOO_MANY_PAIRS")
     @ApiResponse(responseCode = "404", description = "그 모임에 없는 근무 규칙 (code ROSTER_TEMPLATE_NOT_FOUND)")
     ResponseEntity<RosterResponse> createRoster(Jwt accessToken, UUID teamId, RosterCreateRequest request);
 
@@ -129,6 +137,109 @@ public interface RosterApiSpec {
     @ApiResponse(responseCode = "400", description = "근무할 멤버가 아님 (code ROSTER_NOT_ROSTER_MEMBER)")
     @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     ResponseEntity<Void> removeRosterMember(Jwt accessToken, UUID rosterId, UUID userId);
+
+    @Operation(
+            summary = "임시 멤버 넣기",
+            description = "가입하지 않은 사람을 이 근무표에만 이름으로 넣는다(임시 멤버). 근무할 멤버 넣기와 같은 상태(만드는 중·대안 고르기·다듬기·게시 뒤 편집)에서,"
+                    + " 상한(근무표 20명·멤버 × 일수)에 회원 멤버와 함께 든다 — 모임 멤버 한도에는 들지 않는다. 이름은 앞뒤 빈칸을 뗀 1~20자이고 이"
+                    + " 근무표의 임시 멤버끼리 겹치지 않는다(회원 멤버와 같은 이름은 된다). 게시된 근무표에서 뺀 같은 이름의 임시 멤버가 빠진 줄로 남아"
+                    + " 있으면 그 줄을 되살린다. 임시 멤버에게는 캘린더 일정·알림·근무 바꾸기·물어보기가 없다. 응답의 userId는 근무 멤버 번호(memberId와"
+                    + " 같다)이고 guest=true."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "201", description = "넣은 임시 멤버")
+    @ApiResponse(
+            responseCode = "400",
+            description = "ROSTER_GUEST_NAME_BLANK · ROSTER_GUEST_NAME_TOO_LONG · ROSTER_DUPLICATE_GUEST_NAME ·"
+                    + " ROSTER_MEMBER_LIMIT(details[0].limit = 상한) · ROSTER_MEMBER_DAYS_LIMIT · ROSTER_INVALID_WEEKLY_MAX ·"
+                    + " ROSTER_UNKNOWN_POSITION")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    ResponseEntity<RosterMemberBody> addRosterGuest(Jwt accessToken, UUID rosterId, GuestEntry request);
+
+    @Operation(
+            summary = "임시 멤버 고치기",
+            description = "이름·가능한 포지션·주간 최대 근무일수를 통째로 바꾼다. 들어온 때(joined)는 그대로다. 같은 상태 규칙." + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "고친 임시 멤버")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무하는 이 근무표의 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER) · 회원 멤버임(ROSTER_NOT_GUEST) ·"
+                    + " ROSTER_GUEST_NAME_BLANK · ROSTER_GUEST_NAME_TOO_LONG · ROSTER_DUPLICATE_GUEST_NAME · ROSTER_INVALID_WEEKLY_MAX ·"
+                    + " ROSTER_UNKNOWN_POSITION")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    RosterMemberBody editRosterGuest(
+            Jwt accessToken,
+            UUID rosterId,
+            @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId,
+            GuestEntry request);
+
+    @Operation(
+            summary = "임시 멤버 빼기",
+            description = "근무할 멤버 빼기와 같은 길이다. 게시 전이면 줄·칸·신청·그 사람이 든 근무 짝이 사라진다. 게시된 적이 있으면 줄은 left=true·removed=true(이름"
+                    + " 그대로)로 남아 지난날의 칸만 남고 오늘부터의 칸이 빈다. 캘린더 일정·알림은 없다."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "204", description = "뺐다")
+    @ApiResponse(
+            responseCode = "400",
+            description =
+                    "이 근무표의 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER) · 회원 멤버임(ROSTER_NOT_GUEST — DELETE /members/{userId}로)")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    ResponseEntity<Void> removeRosterGuest(
+            Jwt accessToken, UUID rosterId, @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId);
+
+    @Operation(
+            summary = "회원으로 전환해 보기",
+            description = "임시 멤버를 이 모임 멤버로 전환하면 어떻게 되는지 — 쓰지 않는다. 확인 창의 수: 오늘 이후 근무 수(upcomingShifts, 게시됐으면"
+                    + " 캘린더에 추가하고 알림), 이전 근무 수(pastShifts, 기록으로 함께 옮김), 대상 회원의 게시된 앞뒤 근무표와 이어 세면 새로 생기는 조건"
+                    + " 위반(violations). 전환은 violations 수를 seenViolations로 보낸다. 막는 규칙은 전환과 같다."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "전환해 본 결과")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무하는 임시 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER · ROSTER_NOT_GUEST) · 대상이 모임 멤버가 아님"
+                    + "(ROSTER_NOT_TEAM_MEMBER) · 대상이 이미 이 근무표에 있음 — 빠진 줄 포함(ROSTER_ALREADY_ROSTER_MEMBER)")
+    @ApiResponse(responseCode = "409", description = "근무표 기간이 끝남(ROSTER_ENDED) · 근무표를 계산하는 중(ROSTER_SOLVING)")
+    ConversionPreviewResponse previewRosterGuestConversion(
+            Jwt accessToken,
+            UUID rosterId,
+            @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId,
+            @Parameter(description = "전환받을 모임 멤버의 회원 번호") UUID targetUserId);
+
+    @Operation(
+            summary = "회원으로 전환",
+            description = "임시 멤버를 이 근무표에 없는 모임 멤버로 전환한다(한 트랜잭션). 근무 멤버 번호(memberId)는 그대로이고 칸·신청·근무 짝은 고치지"
+                    + " 않는다 — 임시 멤버 이름은 사라지고 그 회원의 칸이 된다. 근무표 마지막 날까지(신청 받는 중 포함) 된다. 게시된 근무표면 오늘(근무표"
+                    + " 시간대) 이후 칸만 그 회원의 캘린더에 근무 일정을 만들고 알림을 한 번 보낸다(오늘 이후 근무가 없으면 알리지 않는다). 이전 칸은 기록만"
+                    + " 옮긴다. 게시 전이면 일정·알림이 없다. 새로 생기는 조건 위반은 seenViolations와 같아야 하고, 그 칸에는 forced(조건 어김) 표시가 남는다."
+                    + " 근무 규칙에서 그 회원이 든 짝 중 상대도 지금 근무할 회원 멤버인 것을 다시 담는다. 같은 요청을 다시 보내면 아무것도 하지 않고 지금"
+                    + " 근무표를 준다(알림도 다시 가지 않는다)."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "전환한 뒤의 근무표")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무하는 임시 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER · ROSTER_NOT_GUEST) · 대상이 모임 멤버가 아님"
+                    + "(ROSTER_NOT_TEAM_MEMBER) · 대상이 이미 이 근무표에 있음 — 빠진 줄 포함(ROSTER_ALREADY_ROSTER_MEMBER)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "근무표 기간이 끝남(ROSTER_ENDED) · 근무표를 계산하는 중(ROSTER_SOLVING) · 새로 생기는 조건 위반 수가"
+                    + " seenViolations와 다름(ROSTER_CONVERSION_UNCONFIRMED — details에 지금 위반, 다듬기 경고의 violations와 같은 모양)")
+    RosterResponse convertRosterGuest(
+            Jwt accessToken,
+            UUID rosterId,
+            @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId,
+            GuestConversionRequest request);
+
+    @Operation(
+            summary = "임시 멤버가 든 근무 짝 바꾸기",
+            description = "임시 멤버가 든 짝 전부를 보낸 것으로 통째로 바꾼다 — 이 근무표에만 저장된다. 회원끼리 짝은 바뀌지 않는다(근무 규칙에서 정한다). 보낸 짝마다"
+                    + " 하나 이상이 임시 멤버여야 하고, 사람은 userId(회원) 또는 memberId(근무 멤버 번호)로 지금 근무할 멤버만 가리킨다. 회원끼리 짝 뒤에"
+                    + " 보낸 차례대로 붙고, 합쳐 20개까지. 같은 상태 규칙."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "바꾼 뒤의 근무표(rules.pairs)")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무할 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER) · 임시 멤버가 없는 짝·사람이 없거나 같음·기간 거꾸로"
+                    + " (ROSTER_RULES_INVALID_PAIR) · 20개 넘음(ROSTER_RULES_TOO_MANY_PAIRS)")
+    @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
+    RosterResponse replaceRosterGuestPairs(Jwt accessToken, UUID rosterId, GuestPairsRequest request);
 
     @Operation(
             summary = "특정 날 인원 바꾸기",

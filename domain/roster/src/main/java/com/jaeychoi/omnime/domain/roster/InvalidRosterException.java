@@ -58,7 +58,17 @@ public class InvalidRosterException extends DomainException {
         /** 계산 요청이 맞지 않는다 — 종류가 비었거나 시간 상한이 범위 밖이다. */
         INVALID_SOLVE_REQUEST,
         /** 고르기 카드(Omni)에서 서버가 낸 보기가 아닌 것을 골랐다. */
-        INVALID_CHOICE
+        INVALID_CHOICE,
+        /** 임시 멤버 이름이 비었다. */
+        GUEST_NAME_BLANK,
+        /** 임시 멤버 이름이 20자를 넘는다. */
+        GUEST_NAME_TOO_LONG,
+        /** 같은 근무표에 같은 이름의 임시 멤버가 있다(회원 멤버와 같은 이름은 된다). */
+        DUPLICATE_GUEST_NAME,
+        /** 임시 멤버에게만 하는 일(대신 입력·임시 멤버 고치기·회원으로 전환)인데 임시 멤버가 아니다. */
+        NOT_GUEST,
+        /** 회원으로 전환할 사람이 이미 이 근무표에 있다(빠진 줄 포함) — 두 줄의 칸이 겹칠 수 있다. */
+        ALREADY_ROSTER_MEMBER
     }
 
     private final Reason reason;

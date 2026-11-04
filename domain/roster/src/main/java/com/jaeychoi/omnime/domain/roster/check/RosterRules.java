@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.PublishedNeighbours;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
@@ -58,6 +59,10 @@ public final class RosterRules {
     private final RuleBook rules;
     private final DemandTable demand;
     private final Map<UUID, RosterMember> members = new LinkedHashMap<>();
+    private final MemberAccounts accounts;
+    /** 반드시 지킬 짝(사람은 근무 멤버 번호). 둘 중 하나라도 근무할 멤버가 아니면 빠진다(묻지 않는다). */
+    private final List<Pair> hardPairs;
+
     private final Set<String> openingShiftIds;
     private final Set<String> closingShiftIds;
 
@@ -66,7 +71,11 @@ public final class RosterRules {
         this.requests = sheet.requests();
         this.rules = sheet.rules();
         this.demand = new DemandTable(rules, sheet.dayDemands(), sheet.holidays());
-        sheet.members().forEach(member -> members.put(member.userId(), member));
+        sheet.members().forEach(member -> members.put(member.memberId(), member));
+        this.accounts = MemberAccounts.of(sheet.members());
+        this.hardPairs = Pair.among(rules.pairs(), sheet.members()).stream()
+                .filter(Pair::hard)
+                .toList();
         List<ShiftType> dayShifts =
                 rules.shifts().stream().filter(shift -> !shift.night()).toList();
         Set<String> opening = edgeShifts(dayShifts, true);
@@ -74,6 +83,11 @@ public final class RosterRules {
         boolean meaningful = dayShifts.size() > 1 && !opening.equals(closing);
         this.openingShiftIds = meaningful ? opening : Set.of();
         this.closingShiftIds = meaningful ? closing : Set.of();
+    }
+
+    /** 근무할 멤버의 근무 멤버 번호 ↔ 회원 번호 — 결과의 사람을 응답에 회원 번호로 싣는다. */
+    public MemberAccounts accounts() {
+        return accounts;
     }
 
     // ---- 풀이기와 나누는 뜻 ----
@@ -102,7 +116,7 @@ public final class RosterRules {
 
     public RosterCheck check() {
         List<RosterAssignment> cells = sheet.assignments();
-        return new RosterCheck(shortages(cells), violations(cells), tallies(cells));
+        return new RosterCheck(shortages(cells), violations(cells), tallies(cells), accounts);
     }
 
     private List<Shortage> shortages(List<RosterAssignment> cells) {
@@ -128,7 +142,7 @@ public final class RosterRules {
         Map<UUID, List<RosterAssignment>> byMember = byMember(cells);
         List<ConditionViolation> found = new ArrayList<>();
         for (RosterMember member : members.values()) {
-            found.addAll(memberViolations(member, byMember.getOrDefault(member.userId(), List.of())));
+            found.addAll(memberViolations(member, byMember.getOrDefault(member.memberId(), List.of())));
         }
         for (Pair pair : hardPairs()) {
             found.addAll(pairViolations(pair, byMember));
@@ -138,13 +152,13 @@ public final class RosterRules {
     }
 
     /** 이 사람이 든 어김만 — 그 사람 혼자의 조건과 그 사람이 든 짝. */
-    List<ConditionViolation> violationsOf(UUID userId, List<RosterAssignment> cells) {
-        RosterMember member = members.get(userId);
+    List<ConditionViolation> violationsOf(UUID memberId, List<RosterAssignment> cells) {
+        RosterMember member = members.get(memberId);
         Map<UUID, List<RosterAssignment>> byMember = byMember(cells);
         List<ConditionViolation> found =
-                new ArrayList<>(memberViolations(member, byMember.getOrDefault(userId, List.of())));
+                new ArrayList<>(memberViolations(member, byMember.getOrDefault(memberId, List.of())));
         for (Pair pair : hardPairs()) {
-            if (pair.involves(userId)) {
+            if (pair.involves(memberId)) {
                 found.addAll(pairViolations(pair, byMember));
             }
         }
@@ -154,8 +168,8 @@ public final class RosterRules {
     private List<ConditionViolation> memberViolations(RosterMember member, List<RosterAssignment> cells) {
         List<WorkedShift> worked = new ArrayList<>();
         cells.forEach(cell -> worked.add(new WorkedShift(cell, rules.shift(cell.shiftId()))));
-        worked.addAll(outsideOf(member.userId()));
-        MemberShifts shifts = new MemberShifts(member.userId(), worked);
+        worked.addAll(outsideOf(member.memberId()));
+        MemberShifts shifts = new MemberShifts(member.memberId(), worked);
         List<ConditionViolation> found = conditionViolations(member, shifts);
         // 다른 근무표의 칸만 든 어김은 이 근무표의 일이 아니다. 한 주 최소는 칸이 없어도(한 번도 안 나와도) 어김이다.
         found.removeIf(violation -> violation.cells().isEmpty() && violation.kind() != ViolationKind.WEEKLY_MIN_DAYS);
@@ -163,19 +177,19 @@ public final class RosterRules {
     }
 
     /** 같은 모임의 게시된 다른 근무표에서 이 사람이 한 근무(근무표 경계). 그 근무표의 근무 시간대로 언제인지 안다. */
-    private List<WorkedShift> outsideOf(UUID userId) {
-        return sheet.neighbours().of(userId).stream()
+    private List<WorkedShift> outsideOf(UUID memberId) {
+        return sheet.neighbours().of(memberId).stream()
                 .map(shift -> new WorkedShift(
                         new RosterAssignment(
-                                userId, shift.date(), shift.shift().id(), null, AssignmentOrigin.SOLVER, false),
+                                memberId, shift.date(), shift.shift().id(), null, AssignmentOrigin.SOLVER, false),
                         shift.shift(),
                         true))
                 .toList();
     }
 
     /** 다른 근무표에서 이 주(월~일)에 근무한 날 수. */
-    private int daysElsewhere(UUID userId, LocalDate monday) {
-        return (int) sheet.neighbours().of(userId).stream()
+    private int daysElsewhere(UUID memberId, LocalDate monday) {
+        return (int) sheet.neighbours().of(memberId).stream()
                 .map(PublishedNeighbours.Shift::date)
                 .filter(date -> !date.isBefore(monday) && date.isBefore(monday.plusDays(7)))
                 .distinct()
@@ -183,8 +197,8 @@ public final class RosterRules {
     }
 
     /** 다른 근무표에서 이 달에 한 야간 날 수. */
-    private int nightsElsewhere(UUID userId, YearMonth month) {
-        return (int) sheet.neighbours().of(userId).stream()
+    private int nightsElsewhere(UUID memberId, YearMonth month) {
+        return (int) sheet.neighbours().of(memberId).stream()
                 .filter(shift ->
                         shift.shift().night() && YearMonth.from(shift.date()).equals(month))
                 .map(PublishedNeighbours.Shift::date)
@@ -202,7 +216,7 @@ public final class RosterRules {
         }
         rules.hardValue(ConditionType.WEEKLY_MIN_DAYS)
                 .ifPresent(min -> found.addAll(shifts.weeklyMinDays(
-                        min, sheet.start(), sheet.end(), sheet.neighbours().coveredFor(member.userId()))));
+                        min, sheet.start(), sheet.end(), sheet.neighbours().coveredFor(member.memberId()))));
         rules.hardValue(ConditionType.MAX_CONSECUTIVE_DAYS)
                 .ifPresent(limit -> found.addAll(shifts.maxConsecutiveDays(limit)));
         rules.hardValue(ConditionType.MIN_REST_HOURS).ifPresent(hours -> found.addAll(shifts.minRestHours(hours)));
@@ -230,7 +244,7 @@ public final class RosterRules {
 
     /**
      * 짝 하나. 함께 근무는 첫째가 근무한 칸마다 둘째가 같은 날 같은 근무에 있는지, 따로 근무는 둘이 같은 날 같은 근무에 함께 있는지
-     * 본다. 둘 중 하나라도 근무할 멤버가 아니면 묻지 않는다.
+     * 본다. 둘 중 하나라도 근무할 멤버가 아니면 묻지 않는다. 짝은 근무 멤버 번호로 옮긴 것이다({@link #hardPairs}).
      */
     private List<ConditionViolation> pairViolations(Pair pair, Map<UUID, List<RosterAssignment>> byMember) {
         if (!members.containsKey(pair.first()) || !members.containsKey(pair.second())) {
@@ -260,22 +274,22 @@ public final class RosterRules {
     }
 
     private List<Pair> hardPairs() {
-        return rules.pairs().stream().filter(Pair::hard).toList();
+        return hardPairs;
     }
 
     private List<MemberTally> tallies(List<RosterAssignment> cells) {
         Map<UUID, List<RosterAssignment>> byMember = byMember(cells);
         return members.values().stream()
-                .map(member -> tally(member.userId(), byMember.getOrDefault(member.userId(), List.of())))
+                .map(member -> tally(member.memberId(), byMember.getOrDefault(member.memberId(), List.of())))
                 .toList();
     }
 
     /** 한 사람의 합계 — 내 근무 요약의 신청 반영이 쓴다. */
-    public MemberTally tallyOf(UUID userId) {
-        return tally(userId, byMember(sheet.assignments()).getOrDefault(userId, List.of()));
+    public MemberTally tallyOf(UUID memberId) {
+        return tally(memberId, byMember(sheet.assignments()).getOrDefault(memberId, List.of()));
     }
 
-    private MemberTally tally(UUID userId, List<RosterAssignment> cells) {
+    private MemberTally tally(UUID memberId, List<RosterAssignment> cells) {
         int minutes = 0;
         int weekend = 0;
         int night = 0;
@@ -289,11 +303,11 @@ public final class RosterRules {
             holiday += sheet.holidays().contains(cell.date()) ? 1 : 0;
         }
         int days = (int) cells.stream().map(RosterAssignment::date).distinct().count();
-        MemberRequest request = requests.of(userId).orElse(MemberRequest.empty(userId));
+        MemberRequest request = requests.of(memberId).orElse(MemberRequest.empty(memberId));
         int total = request.count(RequestKind.OFF_WISH) + request.count(RequestKind.SHIFT_WISH);
         List<UnmetRequest> unmet = unmetOf(request, cells);
         return new MemberTally(
-                userId, cells.size(), days, minutes, weekend, night, holiday, total - unmet.size(), total, unmet);
+                memberId, cells.size(), days, minutes, weekend, night, holiday, total - unmet.size(), total, unmet);
     }
 
     /**
@@ -364,30 +378,30 @@ public final class RosterRules {
                 .filter(cell -> sameSlot(cell, date, shiftId, positionId))
                 .count();
         Map<UUID, Long> shiftCounts =
-                cells.stream().collect(Collectors.groupingBy(RosterAssignment::userId, Collectors.counting()));
+                cells.stream().collect(Collectors.groupingBy(RosterAssignment::memberId, Collectors.counting()));
 
         List<Candidate> found = new ArrayList<>();
         for (RosterMember member : members.values()) {
             boolean inShift = cells.stream()
-                    .anyMatch(cell -> cell.userId().equals(member.userId())
+                    .anyMatch(cell -> cell.memberId().equals(member.memberId())
                             && cell.date().equals(date)
                             && cell.shiftId().equals(shiftId));
             if (inShift) {
                 continue;
             }
-            int count = shiftCounts.getOrDefault(member.userId(), 0L).intValue();
+            int count = shiftCounts.getOrDefault(member.memberId(), 0L).intValue();
             found.add(classify(
-                    member, count, cells, RosterAssignment.manual(member.userId(), date, shiftId, positionId)));
+                    member, count, cells, RosterAssignment.manual(member.memberId(), date, shiftId, positionId)));
         }
         found.sort(Comparator.comparing(Candidate::kind).thenComparingInt(Candidate::shifts));
         return new CellCandidates(
-                date, shiftId, positionId, demand.required(date, shiftId, positionId), assigned, found);
+                date, shiftId, positionId, demand.required(date, shiftId, positionId), assigned, found, accounts);
     }
 
     private Candidate classify(RosterMember member, int count, List<RosterAssignment> cells, RosterAssignment target) {
         if (!member.canDo(target.positionId())) {
             return new Candidate(
-                    member.userId(),
+                    member.memberId(),
                     CandidateKind.CANNOT,
                     count,
                     List.of(),
@@ -395,37 +409,44 @@ public final class RosterRules {
                     ViolationKind.POSITION_NOT_ALLOWED,
                     false);
         }
-        if (requests.has(member.userId(), target.date(), RequestKind.UNAVAILABLE)) {
+        if (requests.has(member.memberId(), target.date(), RequestKind.UNAVAILABLE)) {
             // 정말 못 나오는 날이라 넣지 않는다 — 대신 그 사람에게 물어볼 수 있다(화면 5절).
+            // 임시 멤버는 물어볼 사람이 없다 — 모임장이 대신 입력한 "안 돼요"다.
             return new Candidate(
-                    member.userId(), CandidateKind.CANNOT, count, List.of(), null, ViolationKind.UNAVAILABLE, true);
+                    member.memberId(),
+                    CandidateKind.CANNOT,
+                    count,
+                    List.of(),
+                    null,
+                    ViolationKind.UNAVAILABLE,
+                    !member.guest());
         }
-        Set<ConditionViolation.Key> before = keys(violationsOf(member.userId(), cells));
-        List<ViolationKind> breaks = new ArrayList<>(newKinds(member.userId(), with(cells, target), before));
+        Set<ConditionViolation.Key> before = keys(violationsOf(member.memberId(), cells));
+        List<ViolationKind> breaks = new ArrayList<>(newKinds(member.memberId(), with(cells, target), before));
         boolean worksThatDay = cells.stream()
                 .anyMatch(cell ->
-                        cell.userId().equals(member.userId()) && cell.date().equals(target.date()));
-        if (!worksThatDay && requests.has(member.userId(), target.date(), RequestKind.OFF_WISH)) {
+                        cell.memberId().equals(member.memberId()) && cell.date().equals(target.date()));
+        if (!worksThatDay && requests.has(member.memberId(), target.date(), RequestKind.OFF_WISH)) {
             breaks.add(ViolationKind.OFF_WISH);
             breaks.sort(Comparator.naturalOrder());
         }
         if (breaks.isEmpty()) {
-            return new Candidate(member.userId(), CandidateKind.CAN_ADD, count, List.of(), null);
+            return new Candidate(member.memberId(), CandidateKind.CAN_ADD, count, List.of(), null);
         }
         for (RosterAssignment current : cells) {
-            if (!current.userId().equals(member.userId()) || !current.date().equals(target.date())) {
+            if (!current.memberId().equals(member.memberId()) || !current.date().equals(target.date())) {
                 continue;
             }
             List<RosterAssignment> moved = with(without(cells, current), target);
-            if (!newKinds(member.userId(), moved, before).isEmpty()) {
+            if (!newKinds(member.memberId(), moved, before).isEmpty()) {
                 continue;
             }
-            SwapMove swap = swapIfFillable(member.userId(), current, moved);
+            SwapMove swap = swapIfFillable(member.memberId(), current, moved);
             if (swap != null) {
-                return new Candidate(member.userId(), CandidateKind.SWAP, count, List.of(), swap);
+                return new Candidate(member.memberId(), CandidateKind.SWAP, count, List.of(), swap);
             }
         }
-        return new Candidate(member.userId(), CandidateKind.IGNORE_CONDITIONS, count, breaks, null);
+        return new Candidate(member.memberId(), CandidateKind.IGNORE_CONDITIONS, count, breaks, null);
     }
 
     /** 옮겨서 빈 칸이 모자라게 되면 바로 채울 사람이 있을 때만 맞바꾸기가 된다. 모자라지 않으면 채울 사람 없이 된다. */
@@ -439,28 +460,28 @@ public final class RosterRules {
         }
         List<UUID> fillers = new ArrayList<>();
         for (RosterMember other : members.values()) {
-            if (other.userId().equals(mover) || !other.canDo(freed.positionId())) {
+            if (other.memberId().equals(mover) || !other.canDo(freed.positionId())) {
                 continue;
             }
             boolean busy = moved.stream()
-                    .anyMatch(cell ->
-                            cell.userId().equals(other.userId()) && cell.date().equals(freed.date()));
+                    .anyMatch(cell -> cell.memberId().equals(other.memberId())
+                            && cell.date().equals(freed.date()));
             if (busy) {
                 continue;
             }
             RosterAssignment fill =
-                    RosterAssignment.manual(other.userId(), freed.date(), freed.shiftId(), freed.positionId());
-            Set<ConditionViolation.Key> before = keys(violationsOf(other.userId(), moved));
-            if (newKinds(other.userId(), with(moved, fill), before).isEmpty()) {
-                fillers.add(other.userId());
+                    RosterAssignment.manual(other.memberId(), freed.date(), freed.shiftId(), freed.positionId());
+            Set<ConditionViolation.Key> before = keys(violationsOf(other.memberId(), moved));
+            if (newKinds(other.memberId(), with(moved, fill), before).isEmpty()) {
+                fillers.add(other.memberId());
             }
         }
         return fillers.isEmpty() ? null : new SwapMove(freed.shiftId(), freed.positionId(), fillers);
     }
 
     private List<ViolationKind> newKinds(
-            UUID userId, List<RosterAssignment> cells, Set<ConditionViolation.Key> before) {
-        return violationsOf(userId, cells).stream()
+            UUID memberId, List<RosterAssignment> cells, Set<ConditionViolation.Key> before) {
+        return violationsOf(memberId, cells).stream()
                 .filter(violation -> !before.contains(violation.key()))
                 .map(ConditionViolation::kind)
                 .distinct()
@@ -481,12 +502,12 @@ public final class RosterRules {
         List<RosterAssignment> after = change.applyTo(published);
         Set<ConditionViolation.Key> seen = new HashSet<>();
         List<ConditionViolation> found = new ArrayList<>();
-        for (UUID userId : change.users()) {
-            if (!members.containsKey(userId)) {
+        for (UUID memberId : change.members()) {
+            if (!members.containsKey(memberId)) {
                 continue;
             }
-            Set<ConditionViolation.Key> before = keys(violationsOf(userId, published));
-            for (ConditionViolation violation : violationsOf(userId, after)) {
+            Set<ConditionViolation.Key> before = keys(violationsOf(memberId, published));
+            for (ConditionViolation violation : violationsOf(memberId, after)) {
                 if (!before.contains(violation.key()) && seen.add(violation.key())) {
                     found.add(violation);
                 }
@@ -497,16 +518,35 @@ public final class RosterRules {
     }
 
     /**
+     * 회원으로 전환한 뒤 새로 생기는 어김(임시 멤버 서버 3) — 이 규칙(전환한 뒤: 대상 회원의 게시된 앞뒤 근무표를 이어 센다)으로 센 이 사람의
+     * 어김 중 {@code before}(임시 멤버일 때: 이웃이 없다)에 없던 것. 칸은 같고 이웃만 늘어난다. 허용된(waived) 칸이 든 어김은 빼지 않고
+     * 그대로 싣는다 — 세는 쪽이 고른다. 첫 날 차례.
+     */
+    public List<ConditionViolation> addedSince(RosterRules before, UUID memberId) {
+        if (!members.containsKey(memberId)) {
+            return List.of();
+        }
+        Set<ConditionViolation.Key> was = before.members.containsKey(memberId)
+                ? keys(before.violationsOf(memberId, before.sheet.assignments()))
+                : Set.of();
+        List<ConditionViolation> found = new ArrayList<>(violationsOf(memberId, sheet.assignments()).stream()
+                .filter(violation -> !was.contains(violation.key()))
+                .toList());
+        found.sort(Comparator.comparing(ConditionViolation::firstDate).thenComparing(ConditionViolation::kind));
+        return found;
+    }
+
+    /**
      * {@code cells}에서 이 사람의 그날 근무 — 이 근무표의 근무 날 수, 그날이 든 연속 근무 일수, 그 주 근무 날 수. 연속과 주는 같은 모임의
      * 게시된 앞뒤 근무표의 근무도 센다(근무표 경계).
      */
-    public ShiftLoad loadOf(List<RosterAssignment> cells, UUID userId, LocalDate date) {
+    public ShiftLoad loadOf(List<RosterAssignment> cells, UUID memberId, LocalDate date) {
         Set<LocalDate> here = cells.stream()
-                .filter(cell -> cell.userId().equals(userId))
+                .filter(cell -> cell.memberId().equals(memberId))
                 .map(RosterAssignment::date)
                 .collect(Collectors.toSet());
         Set<LocalDate> worked = new HashSet<>(here);
-        sheet.neighbours().of(userId).forEach(shift -> worked.add(shift.date()));
+        sheet.neighbours().of(memberId).forEach(shift -> worked.add(shift.date()));
         int consecutive = 0;
         if (worked.contains(date)) {
             LocalDate first = date;
@@ -527,8 +567,8 @@ public final class RosterRules {
     }
 
     /** 그날 그 사람이 "안 돼요"를 냈나 — 근무 바꾸기의 후보와 요청이 본다. */
-    public boolean unavailable(UUID userId, LocalDate date) {
-        return requests.has(userId, date, RequestKind.UNAVAILABLE);
+    public boolean unavailable(UUID memberId, LocalDate date) {
+        return requests.has(memberId, date, RequestKind.UNAVAILABLE);
     }
 
     // ---- 3. 사전 점검 ----
@@ -571,7 +611,7 @@ public final class RosterRules {
                 }
                 int available = (int) members.values().stream()
                         .filter(member -> member.canDo(slot.positionId()))
-                        .filter(member -> !requests.has(member.userId(), date, RequestKind.UNAVAILABLE))
+                        .filter(member -> !requests.has(member.memberId(), date, RequestKind.UNAVAILABLE))
                         .count();
                 if (needed > available) {
                     found.add(
@@ -655,7 +695,7 @@ public final class RosterRules {
             // 근무표 경계: 같은 달 다른 근무표에서 이미 한 야간만큼 이번 달 몫이 준다.
             int capacity = nightCapable.stream()
                     .mapToInt(member ->
-                            Math.max(0, Math.min(monthlyMax - nightsElsewhere(member.userId(), month), dates.size())))
+                            Math.max(0, Math.min(monthlyMax - nightsElsewhere(member.memberId(), month), dates.size())))
                     .sum();
             loads.add(new RosterPrecheck.NightLoad(
                     month, dates.getFirst(), dates.getLast(), needed, nightCapable.size(), perMember, capacity));
@@ -673,7 +713,7 @@ public final class RosterRules {
     /** 이 주(기간 안의 날)에 이 사람이 할 수 있는 날 수 — 한 주 최대에서 같은 주 다른 근무표에서 한 날을 뺀다(근무표 경계). */
     private int weekCapacityOf(RosterMember member, List<LocalDate> week) {
         LocalDate monday = week.getFirst().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        return Math.max(0, Math.min(weeklyMaxOf(member) - daysElsewhere(member.userId(), monday), week.size()));
+        return Math.max(0, Math.min(weeklyMaxOf(member) - daysElsewhere(member.memberId(), monday), week.size()));
     }
 
     /** 이 사람의 한 주 최대 근무 일수 — 개인 값, 없으면 반드시 지킬 조건의 값, 그것도 없으면 7일. */
@@ -722,7 +762,7 @@ public final class RosterRules {
     }
 
     private static Map<UUID, List<RosterAssignment>> byMember(List<RosterAssignment> cells) {
-        return cells.stream().collect(Collectors.groupingBy(RosterAssignment::userId));
+        return cells.stream().collect(Collectors.groupingBy(RosterAssignment::memberId));
     }
 
     private static Set<ConditionViolation.Key> keys(List<ConditionViolation> violations) {

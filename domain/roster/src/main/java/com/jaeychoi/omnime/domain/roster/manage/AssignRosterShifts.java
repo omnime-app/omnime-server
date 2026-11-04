@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster.manage;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -67,8 +68,9 @@ public class AssignRosterShifts {
                     gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireEditing(snapshot.roster());
+                    // 앱은 칸 주인을 응답 번호로 보낸다 — 회원이면 회원 번호, 임시 멤버면 근무 멤버 번호.
                     Map<UUID, RosterMember> members = snapshot.members().stream()
-                            .collect(Collectors.toMap(RosterMember::userId, Function.identity()));
+                            .collect(Collectors.toMap(RosterMember::personId, Function.identity()));
                     RosterInputs inputs = new RosterInputs(roster, limits);
                     SubmittedRequests requests = checkRoster.requestsOf(snapshot);
                     Set<MemberDay> days = new HashSet<>();
@@ -80,7 +82,8 @@ public class AssignRosterShifts {
                         }
                         inputs.requireInPeriod(change.date());
                         roster.requireNotPast(change.date(), now);
-                        if (!days.add(new MemberDay(change.userId(), change.date()))) {
+                        UUID memberId = member.memberId();
+                        if (!days.add(new MemberDay(memberId, change.date()))) {
                             throw new InvalidRosterException(Reason.DUPLICATE_CELL, "the same day appears twice");
                         }
                         Set<String> shiftIds = new HashSet<>();
@@ -94,12 +97,12 @@ public class AssignRosterShifts {
                             if (!shiftIds.add(choice.shiftId())) {
                                 throw new InvalidRosterException(Reason.DUPLICATE_CELL, "the same shift appears twice");
                             }
-                            if (requests.has(change.userId(), change.date(), RequestKind.UNAVAILABLE)) {
+                            if (requests.has(memberId, change.date(), RequestKind.UNAVAILABLE)) {
                                 throw new InvalidRosterException(
                                         Reason.MEMBER_UNAVAILABLE, "the member is unavailable that day");
                             }
                             cells.add(RosterAssignment.manual(
-                                            change.userId(), change.date(), choice.shiftId(), choice.positionId())
+                                            memberId, change.date(), choice.shiftId(), choice.positionId())
                                     .withForced(choice.forced()));
                         }
                     }
@@ -109,8 +112,15 @@ public class AssignRosterShifts {
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));
     }
 
-    /** 이번만 허용 — 있는 칸에 허용 표시를 붙이거나 뗀다. 없는 칸은 건너뛴다. */
-    public RosterCheck waive(UUID userId, UUID rosterId, List<CellKey> cells, boolean waived) {
+    /**
+     * 허용할 칸 하나 — 앱이 보내는 대로 회원 번호로 가리킨다.
+     *
+     * @param userId 칸 주인의 회원 번호(임시 멤버면 근무 멤버 번호)
+     */
+    public record CellRef(UUID userId, LocalDate date, String shiftId) {}
+
+    /** 이번만 허용 — 있는 칸에 허용 표시를 붙이거나 뗀다. 없는 칸(이 근무표의 멤버가 아닌 사람의 칸 포함)은 건너뛴다. */
+    public RosterCheck waive(UUID userId, UUID rosterId, List<CellRef> cells, boolean waived) {
         if (cells.size() > limits.maxMemberDays()) {
             throw new InvalidRosterException(Reason.TOO_MANY_CHANGES, "too many cells in one request");
         }
@@ -118,8 +128,15 @@ public class AssignRosterShifts {
         Instant now = clock.instant();
         return rosters.locked(rosterId, locked -> {
                     gate.writable(userId, rosterId);
-                    Roster roster = requireEditing(locked.snapshot().roster());
-                    locked.setWaived(roster.draftRevision(), cells, waived, now);
+                    RosterSnapshot snapshot = locked.snapshot();
+                    Roster roster = requireEditing(snapshot.roster());
+                    List<CellKey> keys = cells.stream()
+                            .flatMap(cell -> snapshot
+                                    .personOf(cell.userId())
+                                    .map(member -> new CellKey(member.memberId(), cell.date(), cell.shiftId()))
+                                    .stream())
+                            .toList();
+                    locked.setWaived(roster.draftRevision(), keys, waived, now);
                     return checkRoster.warningsOf(locked.snapshot());
                 })
                 .orElseThrow(() -> new RosterNotFoundException(rosterId));

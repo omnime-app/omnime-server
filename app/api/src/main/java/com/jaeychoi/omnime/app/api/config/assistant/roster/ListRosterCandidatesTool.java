@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.check.Candidate;
 import com.jaeychoi.omnime.domain.roster.check.CandidateKind;
@@ -98,8 +99,12 @@ public final class ListRosterCandidatesTool implements AgentTool {
         } catch (DomainException refused) {
             return RosterDesk.refusal(refused);
         }
+        MemberAccounts accounts = found.accounts();
         Map<UUID, String> names = desk.memberNames(
-                found.candidates().stream().map(Candidate::userId).toList());
+                accounts,
+                found.candidates().stream()
+                        .map(candidate -> accounts.userIdOf(candidate.memberId()))
+                        .toList());
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("day", RosterDesk.dayLabel(date));
         fields.put(
@@ -111,15 +116,16 @@ public final class ListRosterCandidatesTool implements AgentTool {
                     kind.name().toLowerCase(Locale.ROOT),
                     found.candidates().stream()
                             .filter(candidate -> candidate.kind() == kind)
-                            .map(candidate -> lineOf(roster, candidate, names))
+                            .map(candidate -> lineOf(roster, candidate, accounts, names))
                             .toList());
         }
         return ToolOutput.of(List.of(desk.entityOf(seat, fields)));
     }
 
-    private Map<String, Object> lineOf(Roster roster, Candidate candidate, Map<UUID, String> names) {
+    private Map<String, Object> lineOf(
+            Roster roster, Candidate candidate, MemberAccounts accounts, Map<UUID, String> names) {
         Map<String, Object> line = new LinkedHashMap<>();
-        line.put("name", names.getOrDefault(candidate.userId(), ""));
+        line.put("name", names.getOrDefault(accounts.userIdOf(candidate.memberId()), ""));
         line.put("shifts_now", candidate.shifts());
         if (!candidate.breaks().isEmpty()) {
             line.put(

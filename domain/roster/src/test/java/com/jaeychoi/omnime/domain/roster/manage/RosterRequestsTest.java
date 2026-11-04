@@ -30,7 +30,6 @@ import com.jaeychoi.omnime.domain.roster.ask.RosterAsk;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.check.ViolationKind;
-import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
 import com.jaeychoi.omnime.domain.roster.request.RequestDay;
 import com.jaeychoi.omnime.domain.roster.request.RequestInput;
 import com.jaeychoi.omnime.domain.roster.request.RequestKind;
@@ -282,7 +281,9 @@ class RosterRequestsTest {
 
         assertThat(status.open()).isTrue();
         assertThat(status.submittedCount()).isEqualTo(1);
-        assertThat(status.members()).extracting(MemberRequest::userId).containsExactly(minji, seoyeon);
+        assertThat(status.members())
+                .extracting(request -> world.accountOf(request.memberId()))
+                .containsExactly(minji, seoyeon);
         assertThat(world.requestStatus.of(world.owner, roster.id(), minji).note())
                 .isEqualTo("메모");
         assertThat(world.requestStatus.of(world.owner, roster.id(), seoyeon).submitted())
@@ -583,7 +584,10 @@ class RosterRequestsTest {
             assertThat(run.shortages()).singleElement().satisfies(shortage -> {
                 assertThat(shortage.date()).isEqualTo(DEC_3);
                 assertThat(shortage.available()).isZero();
-                assertThat(shortage.unavailableUserIds()).containsExactlyInAnyOrder(minji, seoyeon);
+                assertThat(shortage.unavailableMemberIds().stream()
+                                .map(world::accountOf)
+                                .toList())
+                        .containsExactlyInAnyOrder(minji, seoyeon);
             });
         });
         assertThat(world.solveNotices).containsExactly("SHORTAGE:0");
@@ -628,12 +632,15 @@ class RosterRequestsTest {
         RosterAsk ask = world.ask.ask(world.owner, roster.id(), new NewAsk(minji, DEC_3, OPEN, BARISTA));
         world.ask.accept(minji, ask.id());
 
-        assertThat(world.requests.find(roster.id(), minji).orElseThrow().has(DEC_3, RequestKind.UNAVAILABLE))
+        assertThat(world.requests
+                        .find(roster.id(), world.member(roster.id(), minji))
+                        .orElseThrow()
+                        .has(DEC_3, RequestKind.UNAVAILABLE))
                 .isFalse();
         assertThat(world.view.get(world.owner, roster.id()).assignments())
                 .singleElement()
                 .satisfies(cell -> {
-                    assertThat(cell.userId()).isEqualTo(minji);
+                    assertThat(world.accountOf(cell.memberId())).isEqualTo(minji);
                     assertThat(cell.date()).isEqualTo(DEC_3);
                     assertThat(cell.origin()).isEqualTo(AssignmentOrigin.MANUAL);
                 });
@@ -651,7 +658,8 @@ class RosterRequestsTest {
         assertThat(world.solveRuns.find(again.id()).orElseThrow().outcome()).isEqualTo(SolveOutcome.FOUND);
         var candidate = world.solveRuns.candidates(again.id()).getFirst();
         assertThat(candidate.cells())
-                .anyMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_3));
+                .anyMatch(cell ->
+                        world.isAccount(cell.memberId(), minji) && cell.date().equals(DEC_3));
 
         world.choose.choose(world.owner, roster.id(), candidate.id(), false);
         assertThat(world.view.get(world.owner, roster.id()).assignments())
@@ -746,7 +754,7 @@ class RosterRequestsTest {
 
         assertThat(accepted.status()).isEqualTo(AskStatus.ACCEPTED);
         assertThat(world.view.get(world.owner, roster.id()).assignments())
-                .contains(RosterAssignment.manual(minji, DEC_3, OPEN, BARISTA));
+                .contains(RosterAssignment.manual(world.member(roster.id(), minji), DEC_3, OPEN, BARISTA));
         assertThat(world.submit.view(minji, roster.id()).request().days())
                 .noneMatch(day -> day.kind() == RequestKind.UNAVAILABLE);
         assertThat(world.requestNotices).containsExactly("asked:" + minji, "ACCEPTED:" + minji);

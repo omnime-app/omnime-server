@@ -39,7 +39,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * <p>근무 규칙 안의 id(시간대 {@code rule_id}·포지션 {@code rule_id})가 도메인과 앱의 열쇠 그대로다. 목록 차례는 {@code sort_order}가
  * 지킨다. 조립하며 도메인 검사를 다시 지난다 — 여기서 틀리면 요청이 아니라 저장된 값이 틀린 것이라 500이다.
  *
- * <p>짝의 사람이 탈퇴 파기로 사라지면(외래 키 SET NULL) 그 짝은 규칙에서 빠진다 — 없는 사람과의 짝은 걸 수 없다.
+ * <p>짝의 사람은 그 근무표의 근무 멤버 번호다(임시 멤버 서버 2) — 근무 멤버 줄을 지우면(게시 전 멤버 빼기, 탈퇴 파기) 외래 키가 그 짝을
+ * 함께 지운다. 그래서 짝은 멤버를 넣은 뒤에 넣는다({@link #insertPairs}).
  */
 final class RosterRuleTables {
 
@@ -113,7 +114,7 @@ final class RosterRuleTables {
                 SELECT 'C', roster_id, sort_order, NULL, NULL, type, NULL, NULL, value, NULL, hard, NULL, NULL
                   FROM roster_conditions WHERE roster_id IN (:rosters)
                 UNION ALL
-                SELECT 'R', roster_id, sort_order, first_user_id, second_user_id, kind, NULL, NULL, NULL, NULL, hard, from_date,
+                SELECT 'R', roster_id, sort_order, first_member_id, second_member_id, kind, NULL, NULL, NULL, NULL, hard, from_date,
                        to_date
                   FROM roster_pairs WHERE roster_id IN (:rosters)
                 ORDER BY roster_id, kind, sort_order
@@ -143,9 +144,6 @@ final class RosterRuleTables {
                                     .add(guarded(() -> new Condition(ConditionType.parse(t1), value, hard)));
                         }
                         default -> {
-                            if (ref1 == null || ref2 == null) {
-                                return;
-                            }
                             boolean hard = rs.getBoolean("b1");
                             LocalDate from = rs.getObject("d1", LocalDate.class);
                             LocalDate to = rs.getObject("d2", LocalDate.class);
@@ -180,7 +178,8 @@ final class RosterRuleTables {
     }
 
     /**
-     * 새 근무표의 규칙을 표로 펼친다({@code rosters} 줄을 넣은 뒤, 같은 트랜잭션). 시간대·포지션은 새 UUID를 받는다.
+     * 새 근무표의 규칙을 표로 펼친다({@code rosters} 줄을 넣은 뒤, 같은 트랜잭션). 시간대·포지션은 새 UUID를 받는다. 짝은 멤버를 넣은 뒤
+     * {@link #insertPairs}로 따로 넣는다(짝이 근무 멤버를 가리킨다).
      *
      * @return 이 근무표의 열쇠 대응 — 이어서 넣는 멤버·특정 날 인원이 쓴다
      */
@@ -266,7 +265,16 @@ final class RosterRuleTables {
                 VALUES (:roster, :type, :value, :hard, :sortOrder)
                 """,
                 conditionRows);
-        List<Pair> pairs = book.pairs();
+        return ids;
+    }
+
+    /**
+     * 근무표의 짝을 통째로 바꾼다(같은 트랜잭션). 사람은 근무 멤버 번호라 그 멤버 줄이 먼저 있어야 한다 — 새 근무표는 멤버를 넣은 뒤에 부른다.
+     * 차례는 목록 차례 그대로 0부터다.
+     */
+    void insertPairs(UUID rosterId, List<Pair> pairs) {
+        jdbc.update(
+                "DELETE FROM roster_pairs WHERE roster_id = :roster", new MapSqlParameterSource("roster", rosterId));
         MapSqlParameterSource[] pairRows = new MapSqlParameterSource[pairs.size()];
         for (int order = 0; order < pairs.size(); order++) {
             Pair pair = pairs.get(order);
@@ -281,11 +289,10 @@ final class RosterRuleTables {
         }
         jdbc.batchUpdate(
                 """
-                INSERT INTO roster_pairs (roster_id, sort_order, kind, first_user_id, second_user_id, from_date, to_date, hard)
+                INSERT INTO roster_pairs (roster_id, sort_order, kind, first_member_id, second_member_id, from_date, to_date, hard)
                 VALUES (:roster, :sortOrder, :kind, :first, :second, :from, :to, :hard)
                 """,
                 pairRows);
-        return ids;
     }
 
     /** 근무표들의 열쇠 대응. */

@@ -303,7 +303,7 @@ class RosterPublishTest {
         world.assign.waive(
                 world.owner,
                 roster.id(),
-                List.of(new com.jaeychoi.omnime.domain.roster.CellKey(minji, RosterWorld.DEC_1.plusDays(5), OPEN)),
+                List.of(new AssignRosterShifts.CellRef(minji, RosterWorld.DEC_1.plusDays(5), OPEN)),
                 true);
 
         var waived = world.check.warnings(world.owner, roster.id());
@@ -399,7 +399,7 @@ class RosterPublishTest {
         assertThat(world.calendar.of(seoyeon)).hasSize(1);
         assertThat(idOf(seoyeon, DEC_5)).isEqualTo(kept);
         assertThat(world.published.table(world.owner, roster.id()).snapshot().assignments())
-                .filteredOn(cell -> cell.userId().equals(seoyeon))
+                .filteredOn(cell -> world.isAccount(cell.memberId(), seoyeon))
                 .extracting(cell -> cell.date())
                 .containsExactly(DEC_5);
     }
@@ -423,19 +423,19 @@ class RosterPublishTest {
                 .containsExactly(DEC_5);
         for (Roster roster : List.of(published, draft)) {
             assertThat(world.view.get(world.owner, roster.id()).members())
-                    .filteredOn(member -> member.userId().equals(seoyeon))
+                    .filteredOn(member -> member.accountId().equals(seoyeon))
                     .singleElement()
                     .satisfies(member -> assertThat(member.left()).isTrue());
         }
         assertThat(world.view.get(world.owner, published.id()).assignments())
-                .filteredOn(cell -> cell.userId().equals(seoyeon))
+                .filteredOn(cell -> world.isAccount(cell.memberId(), seoyeon))
                 .extracting(cell -> cell.date())
                 .containsExactly(DEC_5);
         assertThat(world.check.warnings(world.owner, published.id()).shortages())
                 .as("비워진 앞으로 칸은 부족으로 보인다")
                 .anyMatch(shortage -> shortage.date().equals(DEC_12));
         assertThat(world.published.table(world.owner, published.id()).snapshot().assignments())
-                .filteredOn(cell -> cell.userId().equals(seoyeon))
+                .filteredOn(cell -> world.isAccount(cell.memberId(), seoyeon))
                 .extracting(cell -> cell.date())
                 .containsExactly(DEC_5);
         assertThat(world.leftNotices).singleElement().satisfies(left -> {
@@ -450,7 +450,7 @@ class RosterPublishTest {
 
         world.members.put(world.owner, published.id(), world.barista(seoyeon));
         assertThat(world.view.get(world.owner, published.id()).members())
-                .filteredOn(member -> member.userId().equals(seoyeon))
+                .filteredOn(member -> member.accountId().equals(seoyeon))
                 .singleElement()
                 .satisfies(member -> assertThat(member.left()).isFalse());
     }

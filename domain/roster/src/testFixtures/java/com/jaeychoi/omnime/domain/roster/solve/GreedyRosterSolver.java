@@ -50,7 +50,7 @@ public class GreedyRosterSolver implements RosterSolver {
         SolveProblem problem = call.problem();
         List<CandidateCell> cells = new ArrayList<>(problem.fixed());
         Set<String> busy = new HashSet<>();
-        cells.forEach(cell -> busy.add(cell.userId() + "/" + cell.date()));
+        cells.forEach(cell -> busy.add(cell.memberId() + "/" + cell.date()));
         List<RosterMember> members = problem.members();
         for (SlotDemand slot : problem.demand()) {
             long have = cells.stream()
@@ -64,14 +64,14 @@ public class GreedyRosterSolver implements RosterSolver {
                     .nextInt(Math.max(1, members.size()));
             for (int i = 0; i < members.size() && have < slot.count(); i++) {
                 RosterMember member = members.get((i + shift) % members.size());
-                String key = member.userId() + "/" + slot.date();
+                String key = member.memberId() + "/" + slot.date();
                 if (busy.contains(key)
                         || !member.canDo(slot.positionId())
-                        || problem.requests().has(member.userId(), slot.date(), RequestKind.UNAVAILABLE)) {
+                        || problem.requests().has(member.memberId(), slot.date(), RequestKind.UNAVAILABLE)) {
                     continue;
                 }
                 busy.add(key);
-                cells.add(new CandidateCell(member.userId(), slot.date(), slot.shiftId(), slot.positionId()));
+                cells.add(new CandidateCell(member.memberId(), slot.date(), slot.shiftId(), slot.positionId()));
                 have++;
             }
         }

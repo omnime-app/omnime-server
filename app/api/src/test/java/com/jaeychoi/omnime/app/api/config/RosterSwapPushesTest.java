@@ -144,11 +144,24 @@ class RosterSwapPushesTest {
                     return new PushDelivery(1, 1);
                 },
                 Clock.fixed(NOW, ZoneOffset.UTC));
+        // 바꿈의 칸은 근무 멤버 번호로 든다 — 받는 사람의 칸을 찾으려면 게시된 근무표의 멤버 줄이 있어야 한다(옮긴 지금 줄처럼 번호가 같다).
+        InMemoryRosters rosters = new InMemoryRosters();
+        rosters.insert(
+                ROSTER_ROW,
+                java.util.stream.Stream.of(MINJI, SEOYEON, JIHOON, JUNHO, DOYUN, OWNER)
+                        .map(person -> new com.jaeychoi.omnime.domain.roster.RosterMember(
+                                person,
+                                person,
+                                List.of(RosterFixtures.BARISTA),
+                                null,
+                                com.jaeychoi.omnime.domain.roster.MemberJoin.START))
+                        .toList(),
+                List.of());
         pushes = new RosterSwapPushes(
                 push,
                 directory(),
                 names,
-                new InMemoryRosters(),
+                rosters,
                 userId -> userId.equals(MINJI)
                         ? Set.copyOf(blockedWithMinji)
                         : blockedWithMinji.contains(userId) ? Set.of(MINJI) : Set.of(),
@@ -294,9 +307,25 @@ class RosterSwapPushesTest {
                 RosterAssignment.manual(MINJI, DEC_14, RosterFixtures.CLOSE, RosterFixtures.BARISTA),
                 RosterAssignment.manual(MINJI, DEC_14, RosterFixtures.NIGHT, RosterFixtures.BARISTA));
 
-        assertThat(RosterSwapPushes.changesOf(ROSTER_ROW, MINJI, acrossDays.change(), after))
+        assertThat(RosterSwapPushes.changesOf(
+                        ROSTER_ROW,
+                        MINJI,
+                        RosterSwap.changeOf(
+                                MINJI,
+                                SEOYEON,
+                                acrossDays.fromCell(),
+                                acrossDays.toCell().orElseThrow()),
+                        after))
                 .isEqualTo("12월 12일(토) 오픈 → 쉬는 날 · 12월 14일(월) 나이트 → 마감, 나이트");
-        assertThat(RosterSwapPushes.changesOf(ROSTER_ROW, SEOYEON, acrossDays.change(), after))
+        assertThat(RosterSwapPushes.changesOf(
+                        ROSTER_ROW,
+                        SEOYEON,
+                        RosterSwap.changeOf(
+                                MINJI,
+                                SEOYEON,
+                                acrossDays.fromCell(),
+                                acrossDays.toCell().orElseThrow()),
+                        after))
                 .isEqualTo("12월 12일(토) 쉬는 날 → 오픈 · 12월 14일(월) 마감 → 쉬는 날");
     }
 

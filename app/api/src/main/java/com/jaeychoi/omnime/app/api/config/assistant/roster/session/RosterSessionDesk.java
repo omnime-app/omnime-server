@@ -46,12 +46,14 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterHolidays;
 import com.jaeychoi.omnime.domain.roster.RosterLimits;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.Rosters;
+import com.jaeychoi.omnime.domain.roster.manage.GuestInput;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
@@ -130,6 +132,10 @@ public final class RosterSessionDesk {
             ToolParam.texts("members_add", "names to add"),
             ToolParam.texts("members_remove", "names to take out"),
             ToolParam.texts("member_positions", "NAME:POSITION,POSITION or NAME:ALL (하은은 캐셔만 -> 하은:캐셔)"),
+            ToolParam.texts(
+                    "guests",
+                    "temporary members (임시 멤버, not in the app) NAME[:POSITION,POSITION][|WEEKLY_MAX] (유진 캐셔 주 3일 ->"
+                            + " 유진:캐셔|3)"),
             ToolParam.optionalText("mode", "DIRECT (직접 짜기) or REQUESTS (신청 받기)"),
             ToolParam.optionalText("deadline", "request deadline YYYY-MM-DD HH:mm, the user's time"),
             ToolParam.texts(
@@ -258,6 +264,7 @@ public final class RosterSessionDesk {
         fillDraft(session, input, keep, turn);
         Optional<RuleBook> book = bookOf(session, turn);
         fillMembers(context, session, input, keep, book, turn);
+        fillGuests(session, input, book, turn);
         fillPeriod(session, input, turn);
         fillMode(context, session, input, keep, turn);
         fillDayNeeds(session, input, keep, book, turn);
@@ -599,7 +606,7 @@ public final class RosterSessionDesk {
                                 .noneMatch(member -> member.userId().equals(userId)))
                         .ifPresent(userId -> named.add(newMember(session, userId, people.get(userId), book)));
             }
-            if (named.size() > limits.maxMembers()) {
+            if (named.size() + session.guests.size() > limits.maxMembers()) {
                 turn.problems.add(memberLimit());
             } else if (!named.isEmpty()) {
                 session.members = named;
@@ -617,7 +624,7 @@ public final class RosterSessionDesk {
                 if (session.members.stream().anyMatch(member -> member.userId().equals(userId))) {
                     return;
                 }
-                if (session.members.size() >= limits.maxMembers()) {
+                if (session.members.size() + session.guests.size() >= limits.maxMembers()) {
                     turn.problems.add(memberLimit());
                     return;
                 }
@@ -631,6 +638,9 @@ public final class RosterSessionDesk {
             Map<UUID, String> listed = new LinkedHashMap<>();
             session.members.forEach(member -> listed.put(member.userId(), member.name()));
             List<UUID> found = MemberNames.candidates(said, listed);
+            if (found.size() != 1 && removeGuest(session, said, turn)) {
+                continue;
+            }
             if (found.size() != 1) {
                 turn.problems.add(new QuotedTitle(said.strip()).withTopicParticle() + " 근무할 멤버에 없어요.");
                 continue;
@@ -652,7 +662,7 @@ public final class RosterSessionDesk {
                 continue;
             }
             if (session.members.stream().noneMatch(member -> member.userId().equals(userId.get()))) {
-                if (session.members.size() >= limits.maxMembers()) {
+                if (session.members.size() + session.guests.size() >= limits.maxMembers()) {
                     turn.problems.add(memberLimit());
                     continue;
                 }
@@ -666,6 +676,110 @@ public final class RosterSessionDesk {
             session.done.add(Step.MEMBERS);
             turn.filled.add("근무할 멤버 " + session.members.size() + "명 그대로");
         }
+    }
+
+    /**
+     * 임시 멤버를 넣거나(같은 이름이면 바꾼다) — 근무표 만들기의 임시 멤버 입력과 같은 검사(이름 1~20자, 주간 최대 0~7, 근무표 상한에 회원 멤버와
+     * 함께 센다). 포지션은 말한 이름으로 두고, 근무 규칙이 있으면 지금 맞춰 본다(없는 포지션은 문장으로 남긴다). 막힌 것은 앱의 오류 문장 그대로다.
+     */
+    private void fillGuests(RosterSession session, ToolInput input, Optional<RuleBook> book, Turn turn) {
+        List<String> tokens = input.texts("guests");
+        if (tokens.isEmpty()) {
+            return;
+        }
+        ensureDefaults(session, book);
+        for (String token : tokens) {
+            int bar = token.indexOf('|');
+            String head = bar < 0 ? token : token.substring(0, bar);
+            Integer weeklyMax = null;
+            if (bar >= 0) {
+                try {
+                    weeklyMax = Integer.valueOf(token.substring(bar + 1).strip());
+                } catch (NumberFormatException notNumber) {
+                    throw ToolRejectedException.invalidInput("guests are NAME[:POSITION,POSITION][|WEEKLY_MAX]");
+                }
+                if (weeklyMax < 0 || weeklyMax > RosterMember.MAX_WEEKLY_DAYS) {
+                    turn.problems.add(RosterErrorSentences.of(
+                            new InvalidRosterException(Reason.INVALID_WEEKLY_MAX, "weekly max out of range")));
+                    continue;
+                }
+            }
+            int colon = head.indexOf(':');
+            String name;
+            try {
+                name = RosterMember.guestNameOf(colon < 0 ? head : head.substring(0, colon));
+            } catch (InvalidRosterException refused) {
+                turn.problems.add(RosterErrorSentences.of(refused));
+                continue;
+            }
+            List<String> said = colon < 0
+                    ? List.of()
+                    : List.of(head.substring(colon + 1).split(",")).stream()
+                            .map(String::strip)
+                            .filter(word -> !word.isEmpty())
+                            .toList();
+            if (book.isPresent()
+                    && !said.isEmpty()
+                    && positionIds(book.get(), allOr(said), turn).isEmpty()) {
+                continue;
+            }
+            int existing = guestIndex(session, name);
+            if (existing < 0 && session.members.size() + session.guests.size() >= limits.maxMembers()) {
+                turn.problems.add(memberLimit());
+                continue;
+            }
+            RosterSession.Guest guest = new RosterSession.Guest(name, said, weeklyMax);
+            if (existing < 0) {
+                session.guests.add(guest);
+            } else {
+                session.guests.set(existing, guest);
+            }
+            session.done.add(Step.MEMBERS);
+            turn.membersChanged = true;
+            turn.filled.add("임시 멤버 " + name + (existing < 0 ? " 추가" : " 바꿈"));
+        }
+    }
+
+    /** 말한 이름이 임시 멤버면 뺀다. @return 뺐으면 참 */
+    private static boolean removeGuest(RosterSession session, String said, Turn turn) {
+        int index = guestIndex(session, said.strip());
+        if (index < 0) {
+            return false;
+        }
+        RosterSession.Guest gone = session.guests.remove(index);
+        session.done.add(Step.MEMBERS);
+        turn.membersChanged = true;
+        turn.filled.add("임시 멤버 " + gone.name() + " 제외");
+        return true;
+    }
+
+    private static int guestIndex(RosterSession session, String name) {
+        for (int i = 0; i < session.guests.size(); i++) {
+            if (session.guests.get(i).name().equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static List<String> allOr(List<String> words) {
+        return words.stream().anyMatch(word -> word.equalsIgnoreCase("ALL") || word.equals("모두"))
+                ? List.of("ALL")
+                : words;
+    }
+
+    /** 임시 멤버의 포지션 id — 말한 것이 없거나 "ALL"이면 모든 포지션, 근무 규칙에 없는 이름은 뺀다. */
+    static List<String> guestPositionIds(RuleBook book, RosterSession.Guest guest) {
+        List<String> words = allOr(guest.saidPositions());
+        if (words.isEmpty() || words.contains("ALL")) {
+            return book.positions().stream().map(Position::id).toList();
+        }
+        List<String> ids = new ArrayList<>();
+        words.forEach(word -> RuleWords.positionIn(book, word)
+                .map(Position::id)
+                .filter(id -> !ids.contains(id))
+                .ifPresent(ids::add));
+        return ids;
     }
 
     private String memberLimit() {
@@ -1047,14 +1161,14 @@ public final class RosterSessionDesk {
                         (RosterSummary summary) -> summary.roster().startDate()));
     }
 
-    /** 지난 근무표의 근무할 멤버와 포지션(떠나지 않은 사람). */
+    /** 지난 근무표의 근무할 회원 멤버와 포지션(떠나지 않은 사람). 임시 멤버는 그 근무표에만 있어 다음 근무표로 이어지지 않는다. */
     private Map<UUID, List<String>> lastPositions(RosterSession session) {
         Map<UUID, List<String>> found = new LinkedHashMap<>();
         lastRoster(session)
                 .flatMap(summary -> rosters.snapshot(summary.roster().id()))
                 .ifPresent(snapshot -> snapshot.members().stream()
-                        .filter(member -> !member.left())
-                        .forEach(member -> found.put(member.userId(), member.positionIds())));
+                        .filter(member -> !member.left() && !member.guest())
+                        .forEach(member -> found.put(member.accountId(), member.positionIds())));
         return found;
     }
 
@@ -1454,6 +1568,16 @@ public final class RosterSessionDesk {
                     .ifPresent(position ->
                             positions.addObject().put("id", position.id()).put("name", position.name())));
         });
+        shown.put("guestCount", session.guests.size());
+        ArrayNode guestRows = shown.putArray("guests");
+        session.guests.forEach(guest -> {
+            ObjectNode row =
+                    guestRows.addObject().put("name", guest.name()).put("weeklyMaxDays", guest.weeklyMaxDays());
+            ArrayNode positions = row.putArray("positions");
+            guestPositionIds(book, guest).forEach(id -> book.position(id)
+                    .ifPresent(position ->
+                            positions.addObject().put("id", position.id()).put("name", position.name())));
+        });
         shown.putArray("options").addObject().put("label", "그대로").put("reply", "근무할 멤버는 그대로요");
         ObjectNode form = screen("roster_create_form", session).put("step", "MEMBERS");
         form.set("prefill", prefill(session, book));
@@ -1526,6 +1650,12 @@ public final class RosterSessionDesk {
             ArrayNode positions = row.putArray("positionIds");
             member.positions().forEach(positions::add);
         });
+        ArrayNode guests = prefill.putArray("guests");
+        session.guests.forEach(guest -> {
+            ObjectNode row = guests.addObject().put("name", guest.name()).put("weeklyMaxDays", guest.weeklyMaxDays());
+            ArrayNode positions = row.putArray("positionIds");
+            guestPositionIds(book, guest).forEach(positions::add);
+        });
         ArrayNode needs = prefill.putArray("dayDemands");
         session.dayNeeds.forEach(need -> needs.addObject()
                 .put("date", need.date().toString())
@@ -1538,7 +1668,7 @@ public final class RosterSessionDesk {
     // ---- 근무표 만들기 입력 ----
 
     /** 세션 값으로 근무표 만들기 입력 — 앱의 근무표 1·2장과 같은 입력이다. 꼭 정할 것이 다 찬 뒤에만 부른다. */
-    NewRoster newRoster(RosterSession session, ZoneId zone) {
+    NewRoster newRoster(RosterSession session, RuleBook book, ZoneId zone) {
         return new NewRoster(
                 titleOf(session.start, session.end),
                 session.start,
@@ -1555,7 +1685,12 @@ public final class RosterSessionDesk {
                 null,
                 null,
                 null,
-                zone.getId());
+                zone.getId(),
+                session.guests.stream()
+                        .map(guest ->
+                                new GuestInput(guest.name(), guestPositionIds(book, guest), guest.weeklyMaxDays()))
+                        .toList(),
+                List.of());
     }
 
     /** "12월 근무표"(한 달 전체), 아니면 "12월 1일~14일 근무표". */
@@ -1599,6 +1734,9 @@ public final class RosterSessionDesk {
             }
             if (!session.members.isEmpty()) {
                 parts.add("members " + session.members.size());
+            }
+            if (!session.guests.isEmpty()) {
+                parts.add("temporary members " + session.guests.size());
             }
             if (session.mode != null && session.answered(Step.MODE)) {
                 parts.add("mode " + modeLabel(session.mode));

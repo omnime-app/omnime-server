@@ -36,6 +36,9 @@ import lombok.RequiredArgsConstructor;
  * 근무 바꾸기 저장소. 상태 바꾸기는 지금 상태일 때만 쓰는 조건부 쓰기다. "한 근무에 열린 요청 하나"는 근무표 잠금 안에서 요청을 만드는
  * 쪽이 본다(RequestRosterSwap의 SHIFT_BUSY, 재설계 5-4 — 칸에 상태를 복사해 두던 is_open과 부분 고유 색인은 지웠다). 하고 싶은 말은 잠가 둔다.
  * 지운 근무표의 요청은 근무표 쪽이 막는다. 대신할 사람 찾기의 맡기·답·모임장에게 알리기도 지금 상태일 때만 쓴다.
+ *
+ * <p>사람은 회원 번호로 적는다(요청한 사람·상대·물은 사람·걸린 칸·알린 근무) — 근무 바꾸기는 회원끼리만 한다. 걸린 칸과 알린 근무는 근무표
+ * 칸을 가리키므로 도메인에는 근무 멤버 번호로 내고, 읽고 쓸 때 요청의 근무표 회원 줄(roster_member_accounts)로 옮긴다.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JdbcRosterSwaps implements RosterSwaps {
@@ -72,18 +75,25 @@ final class JdbcRosterSwaps implements RosterSwaps {
         RosterRuleIds ids = RosterRuleIds.of(jdbc, swap.rosterId());
         MapSqlParameterSource[] cells = swap.cells().stream()
                 .map(cell -> new MapSqlParameterSource("swap", swap.id())
+                        .addValue("roster", swap.rosterId())
                         .addValue("side", cell.side().name())
-                        .addValue("user", cell.userId())
+                        .addValue("member", cell.memberId())
                         .addValue("date", cell.date())
                         .addValue("shift", ids.shift(cell.shiftId()))
                         .addValue("position", ids.position(cell.positionId())))
                 .toArray(MapSqlParameterSource[]::new);
-        jdbc.batchUpdate(
+        // 칸의 사람은 근무 멤버 번호로 오고 표에는 회원 번호로 적는다(근무 바꾸기는 회원끼리만). 회원 줄이 없으면 줄이 빠지므로 센다.
+        int[] written = jdbc.batchUpdate(
                 """
                 INSERT INTO roster_swap_cells (swap_id, side, user_id, work_date, shift_type_id, position_id)
-                VALUES (:swap, :side, :user, :date, :shift, :position)
+                SELECT :swap, :side, ma.user_id, :date, :shift, :position
+                  FROM roster_member_accounts ma
+                 WHERE ma.roster_id = :roster AND ma.member_id = :member
                 """,
                 cells);
+        if (java.util.Arrays.stream(written).sum() != cells.length) {
+            throw new IllegalStateException("roster swap " + swap.id() + " names a member without an account");
+        }
     }
 
     @Override
@@ -207,7 +217,7 @@ final class JdbcRosterSwaps implements RosterSwaps {
         Map<CellKey, UUID> found = new HashMap<>();
         jdbc.query(
                 """
-                SELECT c.user_id, c.work_date, sk.rule_id AS shift_key, c.swap_id
+                SELECT c.member_id, c.work_date, sk.rule_id AS shift_key, c.swap_id
                   FROM roster_cells c
                   JOIN rosters r ON r.id = c.roster_id
                   JOIN shift_types sk ON sk.id = c.shift_type_id
@@ -217,7 +227,7 @@ final class JdbcRosterSwaps implements RosterSwaps {
                 rs -> {
                     found.put(
                             new CellKey(
-                                    rs.getObject("user_id", UUID.class),
+                                    rs.getObject("member_id", UUID.class),
                                     rs.getObject("work_date", LocalDate.class),
                                     rs.getString("shift_key")),
                             rs.getObject("swap_id", UUID.class));
@@ -246,7 +256,9 @@ final class JdbcRosterSwaps implements RosterSwaps {
         return jdbc.update(
                         """
                         INSERT INTO roster_swap_shift_alerts (roster_id, user_id, work_date, shift_type_id, alerted_at)
-                        VALUES (:roster, :user, :date, :shift, :at)
+                        SELECT :roster, ma.user_id, :date, :shift, :at
+                          FROM roster_member_accounts ma
+                         WHERE ma.roster_id = :roster AND ma.member_id = :member
                         ON CONFLICT (roster_id, user_id, work_date, shift_type_id) DO NOTHING
                         """,
                         alertParams(
@@ -262,8 +274,10 @@ final class JdbcRosterSwaps implements RosterSwaps {
         return jdbc
                 .query(
                         """
-                        SELECT alerted_at FROM roster_swap_shift_alerts
-                         WHERE roster_id = :roster AND user_id = :user AND work_date = :date AND shift_type_id = :shift
+                        SELECT a.alerted_at FROM roster_swap_shift_alerts a
+                          JOIN roster_member_accounts ma ON ma.roster_id = a.roster_id AND ma.user_id = a.user_id
+                         WHERE a.roster_id = :roster AND ma.member_id = :member AND a.work_date = :date
+                           AND a.shift_type_id = :shift
                         """,
                         alertParams(
                                 rosterId, cell, RosterRuleIds.of(jdbc, rosterId).shiftOrNull(cell.shiftId())),
@@ -272,9 +286,10 @@ final class JdbcRosterSwaps implements RosterSwaps {
                 .findFirst();
     }
 
+    /** 알린 근무 — 칸 열쇠는 근무 멤버 번호로 오고 표에는 회원 번호로 적는다(회원 줄로 옮긴다). */
     private static MapSqlParameterSource alertParams(UUID rosterId, CellKey cell, UUID shiftTypeId) {
         return new MapSqlParameterSource("roster", rosterId)
-                .addValue("user", cell.userId())
+                .addValue("member", cell.memberId())
                 .addValue("date", cell.date())
                 .addValue("shift", shiftTypeId);
     }
@@ -309,15 +324,19 @@ final class JdbcRosterSwaps implements RosterSwaps {
             return List.of();
         }
         Map<UUID, List<SwapCell>> cells = new HashMap<>();
+        // 칸의 사람은 표에 회원 번호로 있고 도메인에는 근무 멤버 번호로 낸다 — 요청의 근무표 회원 줄로 옮긴다.
         jdbc.query(
-                "SELECT c.*, " + RosterRows.CELL_KEYS + " FROM roster_swap_cells c" + RosterRows.cellKeysJoin("c")
+                "SELECT c.*, ma.member_id, " + RosterRows.CELL_KEYS + " FROM roster_swap_cells c"
+                        + " JOIN roster_swaps w ON w.id = c.swap_id"
+                        + " JOIN roster_member_accounts ma ON ma.roster_id = w.roster_id AND ma.user_id = c.user_id"
+                        + RosterRows.cellKeysJoin("c")
                         + " WHERE c.swap_id IN (:ids) ORDER BY c.side",
                 new MapSqlParameterSource("ids", rows.keySet()),
                 rs -> {
                     cells.computeIfAbsent(rs.getObject("swap_id", UUID.class), any -> new ArrayList<>())
                             .add(new SwapCell(
                                     SwapCell.Side.valueOf(rs.getString("side")),
-                                    rs.getObject("user_id", UUID.class),
+                                    rs.getObject("member_id", UUID.class),
                                     rs.getObject("work_date", LocalDate.class),
                                     rs.getString("shift_key"),
                                     rs.getString("position_key")));

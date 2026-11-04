@@ -83,11 +83,12 @@ public final class ProposeRosterAskTool implements AgentTool, ActionHandler {
         UUID me = context.principal().userId();
         try {
             Roster roster = seat.roster();
+            // 물어보기는 회원에게만 간다 — 임시 멤버는 물어볼 사람이 없어 이름 맞추기에서 뺀다(서버의 물어보기도 막는다).
             List<RosterMember> working = viewRosters.get(me, roster.id()).members().stream()
-                    .filter(member -> !member.left())
+                    .filter(member -> !member.left() && !member.guest())
                     .toList();
-            Map<UUID, String> names =
-                    desk.memberNames(working.stream().map(RosterMember::userId).toList());
+            Map<UUID, String> names = desk.memberNames(
+                    working.stream().map(RosterMember::accountId).toList());
             String said = input.requireText("name");
             RosterDesk.Who who = RosterDesk.who(said, names);
             if (!(who instanceof RosterDesk.One one)) {
@@ -98,7 +99,7 @@ public final class ProposeRosterAskTool implements AgentTool, ActionHandler {
                 return RosterDesk.refusal("NO_SUCH_SHIFT", "근무표에 없는 근무 시간대예요.");
             }
             RosterMember member = working.stream()
-                    .filter(row -> row.userId().equals(one.userId()))
+                    .filter(row -> row.isAccount(one.userId()))
                     .findFirst()
                     .orElseThrow();
             Optional<String> position = RosterDesk.positionOf(
@@ -109,7 +110,7 @@ public final class ProposeRosterAskTool implements AgentTool, ActionHandler {
             CellCandidates cell =
                     check.candidates(me, roster.id(), date, shifts.getFirst().id(), position.orElse(null));
             Optional<Candidate> found = cell.candidates().stream()
-                    .filter(candidate -> candidate.userId().equals(one.userId()))
+                    .filter(candidate -> candidate.memberId().equals(member.memberId()))
                     .findFirst();
             if (found.isEmpty()) {
                 return RosterDesk.refusal("ALREADY_ON_THAT_SHIFT", names.get(one.userId()) + "님은 이미 그 근무에 있어요.");

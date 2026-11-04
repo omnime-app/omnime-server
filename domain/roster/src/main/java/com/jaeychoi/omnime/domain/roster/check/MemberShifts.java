@@ -27,11 +27,11 @@ import com.jaeychoi.omnime.domain.roster.RosterAssignment;
  */
 final class MemberShifts {
 
-    private final UUID userId;
+    private final UUID memberId;
     private final List<WorkedShift> shifts;
 
-    MemberShifts(UUID userId, List<WorkedShift> shifts) {
-        this.userId = userId;
+    MemberShifts(UUID memberId, List<WorkedShift> shifts) {
+        this.memberId = memberId;
         this.shifts =
                 shifts.stream().sorted(Comparator.comparing(WorkedShift::start)).toList();
     }
@@ -68,7 +68,7 @@ final class MemberShifts {
             if (days < min) {
                 found.add(ConditionViolation.withDates(
                         ViolationKind.WEEKLY_MIN_DAYS,
-                        List.of(userId),
+                        List.of(memberId),
                         monday.datesUntil(monday.plusDays(7)).toList(),
                         cells(inWeek),
                         min,
@@ -274,7 +274,7 @@ final class MemberShifts {
 
     private ConditionViolation violation(
             ViolationKind kind, List<WorkedShift> involved, Integer limit, Integer actual) {
-        return ConditionViolation.of(kind, List.of(userId), cells(involved), limit, actual);
+        return ConditionViolation.of(kind, List.of(memberId), cells(involved), limit, actual);
     }
 
     /** 어김에 실을 칸 — 이번 근무표의 것만. */

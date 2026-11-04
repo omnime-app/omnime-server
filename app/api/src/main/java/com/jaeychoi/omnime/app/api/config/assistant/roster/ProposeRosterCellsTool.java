@@ -28,6 +28,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
@@ -128,13 +129,25 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         }
     }
 
-    /** 사람들과 칸 — 바꿈을 짓는 동안 들고 다닌다. */
+    /**
+     * 사람들과 칸 — 바꿈을 짓는 동안 들고 다닌다. 사람은 칸처럼 근무 멤버 번호다({@code members}·{@code names}의 열쇠). 카드에 싣는 사람은
+     * 회원 번호로 옮긴다({@code accounts}) — 카드의 {@code userId}는 앱이 보는 회원 번호 그대로다.
+     *
+     * @param names 근무 멤버 번호 → 이름
+     * @param userNames 회원 번호 → 이름(어김 줄이 회원 번호로 이름을 찾는다)
+     */
     private record Board(
-            Roster roster, Map<UUID, RosterMember> members, Map<UUID, String> names, List<RosterAssignment> base) {
+            Roster roster,
+            Map<UUID, RosterMember> members,
+            Map<UUID, String> names,
+            Map<UUID, String> userNames,
+            List<RosterAssignment> base,
+            MemberAccounts accounts) {
 
-        List<RosterAssignment> on(UUID userId, LocalDate date) {
+        List<RosterAssignment> on(UUID memberId, LocalDate date) {
             return base.stream()
-                    .filter(cell -> cell.userId().equals(userId) && cell.date().equals(date))
+                    .filter(cell ->
+                            cell.memberId().equals(memberId) && cell.date().equals(date))
                     .sorted(Comparator.comparing(
                             cell -> roster.rules().shift(cell.shiftId()).start()))
                     .toList();
@@ -198,8 +211,8 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 .put("roster", seat.roster().id().toString())
                 .put("editKind", edit)
                 .put("forced", preview.breaksConditions());
-        payload.set("removed", cellsJson(built.change().removed()));
-        payload.set("added", cellsJson(built.change().added()));
+        payload.set("removed", cellsJson(built.change().removed(), board.accounts()));
+        payload.set("added", cellsJson(built.change().added(), board.accounts()));
         ObjectNode shown = desk.shown(payload, seat)
                 .put("editKind", edit)
                 .put("published", preview.published())
@@ -216,12 +229,12 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         built.change().removed().stream()
                 .findFirst()
                 .or(() -> built.change().added().stream().findFirst())
-                .ifPresent(cell -> open.set("cell", cellJson(cell)));
+                .ifPresent(cell -> open.set("cell", cellJson(cell, board.accounts())));
         shown.set("open", open);
         ObjectNode editScreen = desk.screen("roster_editor", seat.roster()).put("date", first.toString());
         ObjectNode pending = editScreen.putObject("pendingCells");
-        pending.set("removed", cellsJson(built.change().removed()));
-        pending.set("added", cellsJson(built.change().added()));
+        pending.set("removed", cellsJson(built.change().removed(), board.accounts()));
+        pending.set("added", cellsJson(built.change().added(), board.accounts()));
         shown.set("edit", editScreen);
         Optional<PendingAction> replaced = Optional.empty();
         Optional<UUID> replaces = input.optionalRef("replaces");
@@ -528,7 +541,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         LocalDate today = desk.today(context, board.roster());
         Set<LocalDate> days = new TreeSet<>();
         board.base().stream()
-                .filter(cell -> (cell.userId().equals(a) || cell.userId().equals(b))
+                .filter(cell -> (cell.memberId().equals(a) || cell.memberId().equals(b))
                         && !cell.date().isBefore(today))
                 .forEach(cell -> days.add(cell.date()));
         if (days.isEmpty()) {
@@ -628,10 +641,14 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         Map<UUID, RosterMember> members = new LinkedHashMap<>();
         draft.members().stream()
                 .filter(member -> !member.left())
-                .forEach(member -> members.put(member.userId(), member));
-        return new Board(draft.roster(), members, desk.memberNames(members.keySet()), base);
+                .forEach(member -> members.put(member.memberId(), member));
+        Map<UUID, String> userNames = desk.rosterNames(members.values());
+        Map<UUID, String> names = new LinkedHashMap<>();
+        members.values().forEach(member -> names.put(member.memberId(), userNames.get(member.personId())));
+        return new Board(draft.roster(), members, names, userNames, base, draft.accounts());
     }
 
+    /** 말한 사람의 근무 멤버 번호. */
     private static Optional<UUID> person(Board board, String said) {
         return RosterDesk.who(said, board.names()) instanceof RosterDesk.One one
                 ? Optional.of(one.userId())
@@ -655,15 +672,15 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         ArrayNode rows = shown.putArray("rows");
         for (MemberDay day : new LinkedHashSet<>(preview.change().days())) {
             ObjectNode row = rows.addObject()
-                    .put("userId", day.userId().toString())
-                    .put("name", board.names().getOrDefault(day.userId(), ""))
+                    .put("userId", board.accounts().userIdOf(day.memberId()).toString())
+                    .put("name", board.names().getOrDefault(day.memberId(), ""))
                     .put("date", day.date().toString())
                     .put("day", RosterDesk.dayLabel(day.date()));
             row.put("before", joined(board, preview.base(), day));
             row.put("after", joined(board, after, day));
         }
         shown.put("changedCells", preview.change().days().size());
-        shown.set("violations", desk.violationsJson(preview.violations(), board.names()));
+        shown.set("violations", desk.violationsJson(preview.violations(), preview.accounts(), board.userNames()));
         shown.set("shortages", shortagesJson(board, preview.shortages()));
         shown.put("breaksConditions", preview.breaksConditions());
     }
@@ -684,17 +701,16 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                             .candidates()
                             .stream()
                             .filter(candidate -> candidate.kind() == CandidateKind.CAN_ADD)
-                            .filter(candidate -> board.members().containsKey(candidate.userId()))
+                            .filter(candidate -> board.members().containsKey(candidate.memberId()))
                             .limit(MAX_FILLERS)
                             .toList();
         } catch (DomainException none) {
             fillers = List.of();
         }
-        Map<UUID, String> names =
-                desk.memberNames(fillers.stream().map(Candidate::userId).toList());
+        Map<UUID, String> names = board.names();
         for (Candidate filler : fillers) {
             List<RosterAssignment> added =
-                    List.of(RosterAssignment.manual(filler.userId(), gone.date(), gone.shiftId(), gone.positionId()));
+                    List.of(RosterAssignment.manual(filler.memberId(), gone.date(), gone.shiftId(), gone.positionId()));
             CellChange withFiller = new CellChange(cleared.removed(), added);
             CellEdit filled;
             try {
@@ -703,11 +719,13 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                 continue;
             }
             ObjectNode option = kept.addObject().put("forced", filled.breaksConditions());
-            option.set("added", cellsJson(added));
+            option.set("added", cellsJson(added, board.accounts()));
             seen.addObject()
-                    .put("label", names.getOrDefault(filler.userId(), "") + " 넣고 비우기")
-                    .put("fillerUserId", filler.userId().toString())
-                    .put("fillerName", names.getOrDefault(filler.userId(), ""))
+                    .put("label", names.getOrDefault(filler.memberId(), "") + " 넣고 비우기")
+                    .put(
+                            "fillerUserId",
+                            board.accounts().userIdOf(filler.memberId()).toString())
+                    .put("fillerName", names.getOrDefault(filler.memberId(), ""))
                     .put("breaksConditions", filled.breaksConditions());
         }
     }
@@ -715,7 +733,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
     private static String joined(Board board, List<RosterAssignment> cells, MemberDay day) {
         List<String> labels = cells.stream()
                 .filter(cell ->
-                        cell.userId().equals(day.userId()) && cell.date().equals(day.date()))
+                        cell.memberId().equals(day.memberId()) && cell.date().equals(day.date()))
                 .map(cell -> RosterDesk.cellLabel(board.rules(), cell))
                 .toList();
         return labels.isEmpty() ? null : String.join(" · ", labels);
@@ -733,24 +751,26 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         return lines;
     }
 
-    private ArrayNode cellsJson(List<RosterAssignment> cells) {
+    /** 카드의 칸 — 칸 주인은 회원 번호로 싣는다(앱이 보는 번호, 카드를 누를 때 다시 근무 멤버 번호로 옮긴다). */
+    private ArrayNode cellsJson(List<RosterAssignment> cells, MemberAccounts accounts) {
         ArrayNode nodes = desk.json().createArrayNode();
-        cells.forEach(cell -> nodes.add(cellJson(cell)));
+        cells.forEach(cell -> nodes.add(cellJson(cell, accounts)));
         return nodes;
     }
 
-    private ObjectNode cellJson(RosterAssignment cell) {
+    private ObjectNode cellJson(RosterAssignment cell, MemberAccounts accounts) {
         return desk.json()
                 .createObjectNode()
-                .put("userId", cell.userId().toString())
+                .put("userId", accounts.userIdOf(cell.memberId()).toString())
                 .put("date", cell.date().toString())
                 .put("shiftId", cell.shiftId())
                 .put("positionId", cell.positionId());
     }
 
-    private static RosterAssignment cellOf(JsonNode node) {
+    /** 카드의 칸 하나 — 회원 번호로 실린 칸 주인을 근무 멤버 번호로 옮긴다(멤버가 아니면 어느 칸과도 맞지 않아 유스케이스가 막는다). */
+    private static RosterAssignment cellOf(JsonNode node, MemberAccounts accounts) {
         return RosterAssignment.manual(
-                UUID.fromString(node.path("userId").asText()),
+                accounts.memberIdOrUnmatched(UUID.fromString(node.path("userId").asText())),
                 LocalDate.parse(node.path("date").asText()),
                 node.path("shiftId").asText(),
                 node.path("positionId").isNull()
@@ -758,9 +778,9 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                         : node.path("positionId").asText());
     }
 
-    private static List<RosterAssignment> cellsOf(JsonNode nodes) {
+    private static List<RosterAssignment> cellsOf(JsonNode nodes, MemberAccounts accounts) {
         List<RosterAssignment> cells = new ArrayList<>();
-        nodes.forEach(node -> cells.add(cellOf(node)));
+        nodes.forEach(node -> cells.add(cellOf(node, accounts)));
         return cells;
     }
 
@@ -789,8 +809,9 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
     @Override
     public Optional<JsonNode> execute(UUID userId, JsonNode payload, JsonNode input) {
         UUID rosterId = UUID.fromString(payload.path("roster").asText());
-        List<RosterAssignment> removed = cellsOf(payload.path("removed"));
-        List<RosterAssignment> added = cellsOf(payload.path("added"));
+        MemberAccounts accounts = viewRosters.get(userId, rosterId).accounts();
+        List<RosterAssignment> removed = cellsOf(payload.path("removed"), accounts);
+        List<RosterAssignment> added = cellsOf(payload.path("added"), accounts);
         boolean forced = payload.path("forced").asBoolean(false);
         JsonNode options = payload.path("options");
         if (options.isArray() && input.has("option")) {
@@ -800,7 +821,7 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
                         InvalidRosterException.Reason.INVALID_CHOICE, "pick one of the options");
             }
             JsonNode option = options.get(picked);
-            added = cellsOf(option.path("added"));
+            added = cellsOf(option.path("added"), accounts);
             forced = option.path("forced").asBoolean(false);
         }
         EditRosterCells.Applied applied = editCells.apply(userId, rosterId, new CellChange(removed, added), forced);

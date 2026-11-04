@@ -13,7 +13,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.roster.AssignmentOrigin;
-import com.jaeychoi.omnime.domain.roster.CellKey;
 import com.jaeychoi.omnime.domain.roster.DayDemand;
 import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
@@ -161,8 +160,13 @@ class RosterUseCasesTest {
         RosterSnapshot snapshot = world.view.get(world.owner, roster.id());
         assertThat(roster.draftRevision()).isEqualTo(1);
         assertThat(snapshot.assignments())
-                .containsExactly(
-                        new RosterAssignment(minji, RosterWorld.DEC_1, OPEN, BARISTA, AssignmentOrigin.MANUAL, false));
+                .containsExactly(new RosterAssignment(
+                        world.member(roster.id(), minji),
+                        RosterWorld.DEC_1,
+                        OPEN,
+                        BARISTA,
+                        AssignmentOrigin.MANUAL,
+                        false));
         assertThat(check.shortages())
                 .noneMatch(shortage -> shortage.date().equals(RosterWorld.DEC_1)
                         && shortage.shiftId().equals(OPEN)
@@ -248,7 +252,10 @@ class RosterUseCasesTest {
         }
 
         RosterCheck check = world.assign.waive(
-                world.owner, roster.id(), List.of(new CellKey(minji, RosterWorld.DEC_1.plusDays(5), OPEN)), true);
+                world.owner,
+                roster.id(),
+                List.of(new AssignRosterShifts.CellRef(minji, RosterWorld.DEC_1.plusDays(5), OPEN)),
+                true);
 
         assertThat(check.violations())
                 .filteredOn(violation -> violation.kind() == ViolationKind.MAX_CONSECUTIVE_DAYS)
@@ -267,7 +274,7 @@ class RosterUseCasesTest {
 
         RosterSnapshot snapshot = world.view.get(world.owner, roster.id());
         assertThat(snapshot.members())
-                .extracting(member -> member.userId(), member -> member.joined())
+                .extracting(member -> member.accountId(), member -> member.joined())
                 .containsExactlyInAnyOrder(
                         org.assertj.core.groups.Tuple.tuple(world.people.get(1), MemberJoin.START),
                         org.assertj.core.groups.Tuple.tuple(world.people.get(9), MemberJoin.ADDED_LATER));

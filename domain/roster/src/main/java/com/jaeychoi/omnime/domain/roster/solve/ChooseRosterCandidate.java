@@ -204,16 +204,16 @@ public class ChooseRosterCandidate {
         Map<UUID, RosterMember> working = new HashMap<>();
         snapshot.members().stream()
                 .filter(member -> !member.left())
-                .forEach(member -> working.put(member.userId(), member));
+                .forEach(member -> working.put(member.memberId(), member));
         Roster roster = snapshot.roster();
         Set<String> shifts =
                 roster.rules().shifts().stream().map(shift -> shift.id()).collect(Collectors.toSet());
         return cells.stream()
-                .filter(cell -> working.containsKey(cell.userId()))
-                .filter(cell -> working.get(cell.userId()).canDo(cell.positionId()))
+                .filter(cell -> working.containsKey(cell.memberId()))
+                .filter(cell -> working.get(cell.memberId()).canDo(cell.positionId()))
                 .filter(cell -> roster.contains(cell.date()) && shifts.contains(cell.shiftId()))
                 .filter(cell -> !cell.date().isBefore(from))
-                .filter(cell -> !requests.has(cell.userId(), cell.date(), RequestKind.UNAVAILABLE))
+                .filter(cell -> !requests.has(cell.memberId(), cell.date(), RequestKind.UNAVAILABLE))
                 .toList();
     }
 
@@ -229,7 +229,7 @@ public class ChooseRosterCandidate {
                 from.datesUntil(snapshot.roster().endDate().plusDays(1)).toList();
         snapshot.members().stream()
                 .filter(member -> !member.left())
-                .forEach(member -> dates.forEach(date -> days.add(new MemberDay(member.userId(), date))));
+                .forEach(member -> dates.forEach(date -> days.add(new MemberDay(member.memberId(), date))));
         return days;
     }
 }

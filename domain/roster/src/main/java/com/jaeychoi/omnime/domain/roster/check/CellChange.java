@@ -25,18 +25,18 @@ public record CellChange(List<RosterAssignment> removed, List<RosterAssignment> 
     }
 
     /** 바뀌는 사람 — 빠지거나 들어오는 칸의 주인, 처음 나온 차례. */
-    public Set<UUID> users() {
-        Set<UUID> users = new LinkedHashSet<>();
-        removed.forEach(cell -> users.add(cell.userId()));
-        added.forEach(cell -> users.add(cell.userId()));
-        return users;
+    public Set<UUID> members() {
+        Set<UUID> members = new LinkedHashSet<>();
+        removed.forEach(cell -> members.add(cell.memberId()));
+        added.forEach(cell -> members.add(cell.memberId()));
+        return members;
     }
 
     /** 바뀌는 사람 × 날. */
     public Set<MemberDay> days() {
         Set<MemberDay> days = new LinkedHashSet<>();
-        removed.forEach(cell -> days.add(new MemberDay(cell.userId(), cell.date())));
-        added.forEach(cell -> days.add(new MemberDay(cell.userId(), cell.date())));
+        removed.forEach(cell -> days.add(new MemberDay(cell.memberId(), cell.date())));
+        added.forEach(cell -> days.add(new MemberDay(cell.memberId(), cell.date())));
         return days;
     }
 

@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.roster.RosterTeam;
 import com.jaeychoi.omnime.domain.roster.RosterTeams;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ConvertRosterGuest;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DayChange;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
@@ -221,7 +222,7 @@ class RosterSwapControllerTest {
     private final RosterController rosterController = new RosterController(
             new CreateRoster(rosters, templates, teams, limits, owner -> 500, clock),
             new ViewRosters(rosters, teams, gate),
-            new EditRosterMembers(rosters, gate, limits, calendar, RosterEvents.NONE, staleSwaps, clock),
+            new EditRosterMembers(rosters, gate, templates, limits, calendar, RosterEvents.NONE, staleSwaps, clock),
             new SetRosterDayDemand(rosters, gate, limits, clock),
             new StartRosterEditing(rosters, gate, check, clock),
             assign,
@@ -235,7 +236,16 @@ class RosterSwapControllerTest {
             lenses,
             new UpdateRoster(rosters, gate, owner -> 500, requestEvents, clock),
             viewSwaps,
-            new EditRosterCells(rosters, gate, check, publish, limits, clock));
+            new EditRosterCells(rosters, gate, check, publish, limits, clock),
+            new ConvertRosterGuest(
+                    rosters,
+                    gate,
+                    templates,
+                    check,
+                    new InMemoryRosterSolveRuns(),
+                    calendar,
+                    RosterEvents.NONE,
+                    clock));
     private final RosterTemplateController templateController = new RosterTemplateController(
             new ListRosterTemplates(templates, teams),
             new SaveRosterTemplate(templates, teams, clock),

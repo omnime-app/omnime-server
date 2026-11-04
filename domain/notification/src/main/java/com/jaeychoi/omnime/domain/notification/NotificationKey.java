@@ -197,6 +197,14 @@ public record NotificationKey(String value) {
                 join(NotificationCategory.TEAM, "roster", rosterId.toString(), "left", userId.toString()));
     }
 
+    /**
+     * 임시 멤버를 회원으로 전환해 그 회원의 근무가 생겼다는 한 통 — {@code team:roster:{근무표}:converted:{근무 멤버}}(임시 멤버 서버 3). 근무 멤버
+     * 하나는 한 번만 전환되므로 한 번뿐이다 — 같은 요청을 다시 보내도, 커밋 뒤 일이 두 번 돌아도 여기서 막힌다.
+     */
+    public static NotificationKey rosterConverted(UUID rosterId, UUID memberId) {
+        return rosterPart(rosterId, "converted", memberId.toString());
+    }
+
     /** 근무표 신청을 받기 시작했다는 한 통 — {@code team:roster:{근무표}:requests-open:{사람}}. 신청은 한 근무표에 한 번 열린다. */
     public static NotificationKey rosterRequestsOpened(UUID rosterId, UUID userId) {
         return rosterPart(rosterId, "requests-open", userId.toString());

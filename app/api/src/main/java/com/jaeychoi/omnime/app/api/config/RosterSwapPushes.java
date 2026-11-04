@@ -20,6 +20,7 @@ import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
@@ -166,17 +167,20 @@ final class RosterSwapPushes implements RosterSwapEvents {
     public void applied(Roster roster, RosterSwap swap) {
         Team team = teamOf(roster);
         UUID actor = swap.decidedBy() != null ? swap.decidedBy() : swap.targetId();
-        List<RosterAssignment> after = rosters.publishedSnapshot(roster.id())
-                .map(RosterSnapshot::assignments)
-                .orElse(List.of());
-        CellChange change = swap.change();
+        Optional<RosterSnapshot> published = rosters.publishedSnapshot(roster.id());
+        List<RosterAssignment> after =
+                published.map(RosterSnapshot::assignments).orElse(List.of());
+        // 바꿈의 칸은 근무 멤버 번호다 — 받는 사람(회원)의 근무 멤버 번호로 그 사람의 칸을 찾는다.
+        MemberAccounts accounts = published.map(RosterSnapshot::accounts).orElse(MemberAccounts.NONE);
+        CellChange change = published.map(swap::change).orElse(new CellChange(List.of(), List.of()));
         String handedOff = swap.kind() == SwapKind.SWAP ? "근무가 바뀌었어요. " : "근무가 넘어갔어요. ";
         for (UUID person : List.of(swap.requesterId(), swap.targetId())) {
             if (person.equals(actor)) {
                 continue;
             }
             String lead = person.equals(swap.requesterId()) ? handedOff : "근무가 바뀌었어요. ";
-            send(team, roster, swap, Event.APPLIED, List.of(person), lead + changesOf(roster, person, change, after));
+            UUID member = accounts.memberIdOrUnmatched(person);
+            send(team, roster, swap, Event.APPLIED, List.of(person), lead + changesOf(roster, member, change, after));
         }
         Optional<UUID> owner = team.owner();
         owner.filter(found -> !found.equals(actor) && !swap.involves(found))
@@ -291,13 +295,13 @@ final class RosterSwapPushes implements RosterSwapEvents {
     }
 
     /**
-     * 그 사람의 바뀐 날마다 "12월 12일(토) 오픈 → 마감" — 반영된 게시본에서 그날 근무를 읽고, 바꾸기 전은 바꿈을 되돌려 센다. 날이 여럿(다른 날끼리
+     * 그 사람(근무 멤버 번호)의 바뀐 날마다 "12월 12일(토) 오픈 → 마감" — 반영된 게시본에서 그날 근무를 읽고, 바꾸기 전은 바꿈을 되돌려 센다. 날이 여럿(다른 날끼리
      * 맞교환)이면 " · "로 잇는다. 그날 근무가 없으면 "쉬는 날".
      */
     static String changesOf(Roster roster, UUID person, CellChange change, List<RosterAssignment> after) {
         Set<LocalDate> days = new TreeSet<>();
-        change.removed().stream().filter(cell -> cell.userId().equals(person)).forEach(cell -> days.add(cell.date()));
-        change.added().stream().filter(cell -> cell.userId().equals(person)).forEach(cell -> days.add(cell.date()));
+        change.removed().stream().filter(cell -> cell.memberId().equals(person)).forEach(cell -> days.add(cell.date()));
+        change.added().stream().filter(cell -> cell.memberId().equals(person)).forEach(cell -> days.add(cell.date()));
         List<String> parts = new ArrayList<>();
         for (LocalDate day : days) {
             Set<String> now = shiftIdsOf(after, person, day);
@@ -315,7 +319,7 @@ final class RosterSwapPushes implements RosterSwapEvents {
 
     private static Set<String> shiftIdsOf(Collection<RosterAssignment> cells, UUID person, LocalDate day) {
         return cells.stream()
-                .filter(cell -> cell.userId().equals(person) && cell.date().equals(day))
+                .filter(cell -> cell.memberId().equals(person) && cell.date().equals(day))
                 .map(RosterAssignment::shiftId)
                 .collect(Collectors.toSet());
     }

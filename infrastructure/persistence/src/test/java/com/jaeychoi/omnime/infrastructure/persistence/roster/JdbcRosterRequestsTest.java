@@ -121,7 +121,7 @@ class JdbcRosterRequestsTest {
                 NOW);
         rosters.insert(
                 roster,
-                List.of(new RosterMember(minji, List.of(RosterFixtures.BARISTA), null, MemberJoin.START)),
+                List.of(new RosterMember(minji, minji, List.of(RosterFixtures.BARISTA), null, MemberJoin.START)),
                 List.of());
     }
 
@@ -149,7 +149,8 @@ class JdbcRosterRequestsTest {
         requests.replace(roster.id(), first, NOW);
 
         assertThat(requests.find(roster.id(), minji)).contains(first);
-        byte[] raw = jdbc.queryForObject("SELECT note_enc FROM roster_requests WHERE user_id = ?", byte[].class, minji);
+        byte[] raw =
+                jdbc.queryForObject("SELECT note_enc FROM roster_requests WHERE member_id = ?", byte[].class, minji);
         assertThat(new String(raw, StandardCharsets.UTF_8)).doesNotContain("주말엔");
 
         MemberRequest second = new MemberRequest(
@@ -161,14 +162,14 @@ class JdbcRosterRequestsTest {
         assertThat(requests.all(roster.id()).of(minji)).contains(second);
         assertThat(requests.find(roster.id(), owner)).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_request_days WHERE user_id = ?", Integer.class, minji))
+                        "SELECT COUNT(*) FROM roster_request_days WHERE member_id = ?", Integer.class, minji))
                 .as("다시 보내면 앞 줄은 지운다 — 최신만(재설계 5-4)")
                 .isEqualTo(1);
 
         requests.withdrawDay(roster.id(), minji, DEC_1, RequestKind.OFF_WISH, NOW.plusSeconds(120));
         assertThat(requests.find(roster.id(), minji).orElseThrow().days()).isEmpty();
         assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM roster_request_days WHERE user_id = ?", Integer.class, minji))
+                        "SELECT COUNT(*) FROM roster_request_days WHERE member_id = ?", Integer.class, minji))
                 .as("물린 날도 줄째 지운다")
                 .isZero();
     }

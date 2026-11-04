@@ -18,7 +18,7 @@ import com.jaeychoi.omnime.domain.roster.RosterAssignment;
  */
 public record ConditionViolation(
         ViolationKind kind,
-        List<UUID> userIds,
+        List<UUID> memberIds,
         List<LocalDate> dates,
         Integer limit,
         Integer actual,
@@ -26,27 +26,27 @@ public record ConditionViolation(
         boolean waived) {
 
     public ConditionViolation {
-        userIds = List.copyOf(userIds);
+        memberIds = List.copyOf(memberIds);
         dates = List.copyOf(dates);
         cells = List.copyOf(cells);
     }
 
     static ConditionViolation of(
-            ViolationKind kind, List<UUID> userIds, List<RosterAssignment> cells, Integer limit, Integer actual) {
+            ViolationKind kind, List<UUID> memberIds, List<RosterAssignment> cells, Integer limit, Integer actual) {
         List<LocalDate> dates =
                 cells.stream().map(RosterAssignment::date).distinct().sorted().toList();
-        return withDates(kind, userIds, dates, cells, limit, actual);
+        return withDates(kind, memberIds, dates, cells, limit, actual);
     }
 
     static ConditionViolation withDates(
             ViolationKind kind,
-            List<UUID> userIds,
+            List<UUID> memberIds,
             List<LocalDate> dates,
             List<RosterAssignment> cells,
             Integer limit,
             Integer actual) {
         return new ConditionViolation(
-                kind, userIds, dates, limit, actual, cells, cells.stream().anyMatch(RosterAssignment::waived));
+                kind, memberIds, dates, limit, actual, cells, cells.stream().anyMatch(RosterAssignment::waived));
     }
 
     public LocalDate firstDate() {
@@ -55,8 +55,8 @@ public record ConditionViolation(
 
     /** 같은 어김인지 — 종류·사람·날이 같으면 같다. 칸을 더해 연속이 늘면 날이 달라져 새 어김이 된다. */
     Key key() {
-        return new Key(kind, List.copyOf(userIds), dates);
+        return new Key(kind, List.copyOf(memberIds), dates);
     }
 
-    record Key(ViolationKind kind, List<UUID> userIds, List<LocalDate> dates) {}
+    record Key(ViolationKind kind, List<UUID> memberIds, List<LocalDate> dates) {}
 }

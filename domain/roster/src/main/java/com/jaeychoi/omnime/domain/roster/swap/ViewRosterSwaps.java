@@ -244,13 +244,16 @@ public class ViewRosterSwaps {
                 || !SwapGuard.fits(board, swap)) {
             return Optional.empty();
         }
-        CellChange change = swap.change();
+        CellChange change = swap.change(board.published());
         List<RosterAssignment> after = change.applyTo(board.cells());
         SwapCell from = swap.fromCell();
         LocalDate requesterDay = swap.toCell().map(SwapCell::date).orElse(from.date());
+        UUID requester = board.member(swap.requesterId()).orElseThrow().memberId();
+        UUID target = board.member(swap.targetId()).orElseThrow().memberId();
         return Optional.of(new SwapView.Check(
                 board.evaluate(change),
-                board.rules().loadOf(after, swap.requesterId(), requesterDay),
-                board.rules().loadOf(after, swap.targetId(), from.date())));
+                board.rules().loadOf(after, requester, requesterDay),
+                board.rules().loadOf(after, target, from.date()),
+                board.published().accounts()));
     }
 }

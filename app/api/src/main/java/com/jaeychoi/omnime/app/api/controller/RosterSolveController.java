@@ -20,8 +20,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPeople;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.RosterSolveApiSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
-import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.rules.ConditionType;
 import com.jaeychoi.omnime.domain.roster.solve.CandidateCell;
@@ -93,9 +93,10 @@ public class RosterSolveController implements RosterSolveApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ViewRosterSolve.CandidateView view = viewRosterSolve.candidate(userId, rosterId, candidateId);
         List<UUID> ids = view.members().stream()
-                .map(ViewRosterSolve.MemberSummary::userId)
+                .map(member -> view.accounts().userIdOf(member.memberId()))
+                .filter(id -> !view.accounts().isGuest(id))
                 .toList();
-        Map<UUID, String> names = lookups.namesOf(ids);
+        Map<UUID, String> names = view.accounts().withGuestNames(lookups.namesOf(ids));
         Map<UUID, String> photos = lookups.photosOf(ids);
         PeopleLens mine = lenses.of(userId);
         return CandidateResponse.from(view, names, photos, mine);
@@ -129,9 +130,7 @@ public class RosterSolveController implements RosterSolveApiSpec {
 
     /** 게시 전 근무표는 모임장만 본다 — 이름을 가리지 않는다. */
     private RosterResponse ownerView(RosterSnapshot snapshot) {
-        List<UUID> ids = snapshot.members().stream().map(RosterMember::userId).toList();
-        return RosterResponse.from(
-                snapshot, new RosterPeople(lookups.namesOf(ids), lookups.photosOf(ids), PeopleLens.NONE));
+        return RosterResponse.from(snapshot, RosterPeople.of(lookups, snapshot.accounts(), PeopleLens.NONE));
     }
 
     // ---- 요청 ----
@@ -230,7 +229,9 @@ public class RosterSolveController implements RosterSolveApiSpec {
                             : null,
                     ConflictBody.from(run.conflict()),
                     run.outcome() == SolveOutcome.SHORTAGE
-                            ? run.shortages().stream().map(ShortageBody::from).toList()
+                            ? run.shortages().stream()
+                                    .map(shortage -> ShortageBody.from(shortage, view.accounts()))
+                                    .toList()
                             : null,
                     run.feasible(),
                     run.failure());
@@ -312,14 +313,15 @@ public class RosterSolveController implements RosterSolveApiSpec {
             int available,
             List<UUID> unavailableUserIds) {
 
-        static ShortageBody from(SlotShortage shortage) {
+        /** @param accounts 사람(근무 멤버 번호)을 회원 번호로 옮기는 짝 */
+        static ShortageBody from(SlotShortage shortage, MemberAccounts accounts) {
             return new ShortageBody(
                     shortage.date(),
                     shortage.shiftId(),
                     shortage.positionId(),
                     shortage.needed(),
                     shortage.available(),
-                    shortage.unavailableUserIds());
+                    accounts.userIdsOf(shortage.unavailableMemberIds()));
         }
     }
 
@@ -346,23 +348,36 @@ public class RosterSolveController implements RosterSolveApiSpec {
             return new CandidateResponse(
                     CandidateSummary.from(view.candidate(), view.relax()),
                     view.kind(),
-                    view.candidate().cells().stream().map(CellBody::from).toList(),
-                    view.members().stream()
-                            .map(member -> MemberSummaryBody.from(member, names, photos, lens))
+                    view.candidate().cells().stream()
+                            .map(cell -> CellBody.from(cell, view.accounts()))
                             .toList(),
-                    view.differsFrom().stream().map(MemberDayBody::from).toList(),
+                    view.members().stream()
+                            .map(member -> MemberSummaryBody.from(member, view.accounts(), names, photos, lens))
+                            .toList(),
+                    view.differsFrom().stream()
+                            .map(day -> MemberDayBody.from(day, view.accounts()))
+                            .toList(),
                     view.kind() == SolveKind.FILL
                             ? view.changes().entrySet().stream()
-                                    .map(entry -> new ChangeBody(entry.getKey(), entry.getValue()))
+                                    .map(entry ->
+                                            new ChangeBody(view.accounts().userIdOf(entry.getKey()), entry.getValue()))
                                     .toList()
                             : null);
         }
     }
 
-    public record CellBody(UUID userId, LocalDate date, String shiftId, String positionId) {
+    /**
+     * @param userId 칸 주인 — 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberId 칸 주인의 근무 멤버 번호
+     * @param guest 임시 멤버의 칸이다
+     */
+    public record CellBody(
+            UUID userId, LocalDate date, String shiftId, String positionId, UUID memberId, boolean guest) {
 
-        static CellBody from(CandidateCell cell) {
-            return new CellBody(cell.userId(), cell.date(), cell.shiftId(), cell.positionId());
+        static CellBody from(CandidateCell cell, MemberAccounts accounts) {
+            UUID userId = accounts.userIdOf(cell.memberId());
+            return new CellBody(
+                    userId, cell.date(), cell.shiftId(), cell.positionId(), cell.memberId(), accounts.isGuest(userId));
         }
     }
 
@@ -373,6 +388,9 @@ public class RosterSolveController implements RosterSolveApiSpec {
      * @param offWishMissed 못 들어준 휴무 희망 수("쉬고 싶은 날 1번 못 들어줌")
      * @param shiftWishMissed 못 들어준 원해요 수
      * @param unsubmitted 신청을 보내지 않았다(모든 날 괜찮음으로 봤다) — "미신청"
+     * @param userId 회원 멤버면 회원 번호, 임시 멤버면 근무 멤버 번호
+     * @param memberId 근무 멤버 번호
+     * @param guest 임시 멤버다 — 이름은 근무표의 이름이고 사진·차단이 없다
      */
     public record MemberSummaryBody(
             UUID userId,
@@ -385,32 +403,39 @@ public class RosterSolveController implements RosterSolveApiSpec {
             int unmetCount,
             int offWishMissed,
             int shiftWishMissed,
-            boolean unsubmitted) {
+            boolean unsubmitted,
+            UUID memberId,
+            boolean guest) {
 
         static MemberSummaryBody from(
                 ViewRosterSolve.MemberSummary member,
+                MemberAccounts accounts,
                 Map<UUID, String> names,
                 Map<UUID, String> photos,
                 PeopleLens lens) {
+            UUID userId = accounts.userIdOf(member.memberId());
+            boolean guest = accounts.isGuest(userId);
             return new MemberSummaryBody(
-                    member.userId(),
-                    names.get(member.userId()),
-                    PeoplePhotos.urlOf(photos, member.userId()),
-                    lens.blocked(member.userId()),
+                    userId,
+                    names.get(userId),
+                    guest ? null : PeoplePhotos.urlOf(photos, userId),
+                    !guest && lens.blocked(userId),
                     member.workDays(),
                     member.requestsMet(),
                     member.requestsTotal(),
                     member.unmetCount(),
                     member.offWishMissed(),
                     member.shiftWishMissed(),
-                    member.unsubmitted());
+                    member.unsubmitted(),
+                    member.memberId(),
+                    guest);
         }
     }
 
     public record MemberDayBody(UUID userId, LocalDate date) {
 
-        static MemberDayBody from(MemberDay day) {
-            return new MemberDayBody(day.userId(), day.date());
+        static MemberDayBody from(MemberDay day, MemberAccounts accounts) {
+            return new MemberDayBody(accounts.userIdOf(day.memberId()), day.date());
         }
     }
 

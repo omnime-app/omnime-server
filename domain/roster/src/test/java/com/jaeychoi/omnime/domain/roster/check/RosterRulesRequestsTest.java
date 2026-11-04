@@ -62,7 +62,7 @@ class RosterRulesRequestsTest {
         CellCandidates found = rules(List.of(), requests).candidates(WED, OPEN, BARISTA);
 
         assertThat(found.candidates())
-                .filteredOn(candidate -> candidate.userId().equals(MINJI))
+                .filteredOn(candidate -> candidate.memberId().equals(MINJI))
                 .singleElement()
                 .satisfies(candidate -> {
                     assertThat(candidate.kind()).isEqualTo(CandidateKind.CANNOT);
@@ -70,7 +70,7 @@ class RosterRulesRequestsTest {
                     assertThat(candidate.askable()).isTrue();
                 });
         assertThat(found.candidates())
-                .filteredOn(candidate -> candidate.userId().equals(SEOYEON))
+                .filteredOn(candidate -> candidate.memberId().equals(SEOYEON))
                 .singleElement()
                 .satisfies(candidate -> {
                     assertThat(candidate.kind()).isEqualTo(CandidateKind.CANNOT);
@@ -86,7 +86,7 @@ class RosterRulesRequestsTest {
         CellCandidates found = rules(List.of(), requests).candidates(WED, OPEN, BARISTA);
 
         assertThat(found.candidates())
-                .filteredOn(candidate -> candidate.userId().equals(JIHOON))
+                .filteredOn(candidate -> candidate.memberId().equals(JIHOON))
                 .singleElement()
                 .satisfies(candidate -> {
                     assertThat(candidate.kind()).isEqualTo(CandidateKind.IGNORE_CONDITIONS);
@@ -94,7 +94,7 @@ class RosterRulesRequestsTest {
                     assertThat(candidate.askable()).isFalse();
                 });
         assertThat(found.candidates())
-                .filteredOn(candidate -> candidate.userId().equals(HAEUN))
+                .filteredOn(candidate -> candidate.memberId().equals(HAEUN))
                 .singleElement()
                 .satisfies(candidate -> assertThat(candidate.kind()).isEqualTo(CandidateKind.CAN_ADD));
     }
@@ -136,7 +136,7 @@ class RosterRulesRequestsTest {
             assertThat(unmet.required()).as("토요일 마감 바리스타 2 + 캐셔 1").isEqualTo(3);
         });
         assertThat(rules(cells, requests).check().tallies())
-                .filteredOn(found -> found.userId().equals(JIHOON))
+                .filteredOn(found -> found.memberId().equals(JIHOON))
                 .singleElement()
                 .satisfies(found -> {
                     assertThat(found.requestsTotal()).isEqualTo(1);
@@ -191,6 +191,6 @@ class RosterRulesRequestsTest {
     }
 
     private static RosterMember member(UUID userId, String position) {
-        return new RosterMember(userId, List.of(position), null, MemberJoin.START);
+        return new RosterMember(userId, userId, List.of(position), null, MemberJoin.START);
     }
 }

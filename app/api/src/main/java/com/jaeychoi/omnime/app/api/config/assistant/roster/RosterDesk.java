@@ -47,8 +47,10 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolRejectedException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
@@ -61,6 +63,7 @@ import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
 import com.jaeychoi.omnime.domain.roster.check.ConditionViolation;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.check.ViolationKind;
+import com.jaeychoi.omnime.domain.roster.manage.RosterConversionUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.manage.RosterEditBreaksConditionsException;
 import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
@@ -406,9 +409,50 @@ public final class RosterDesk {
     }
 
     /**
+     * 근무표 사람들(회원·임시 멤버)의 이름 — 응답 번호({@link RosterMember#personId}) 차례. 회원은 닉네임, 임시 멤버는 근무표의 이름(가릴 계정이
+     * 없다). 모임장으로 본다.
+     */
+    public Map<UUID, String> rosterNames(Collection<RosterMember> members) {
+        Map<UUID, String> found = names.of(members.stream()
+                .filter(member -> !member.guest())
+                .map(RosterMember::accountId)
+                .toList());
+        Map<UUID, String> ordered = new LinkedHashMap<>();
+        members.forEach(member -> ordered.put(
+                member.personId(), member.guest() ? member.guestName() : found.getOrDefault(member.accountId(), "")));
+        return ordered;
+    }
+
+    /** 응답 번호들의 이름 — 회원은 닉네임, 임시 멤버는 {@code accounts}의 이름. 모임장으로 본다. */
+    public Map<UUID, String> memberNames(MemberAccounts accounts, Collection<UUID> userIds) {
+        Map<UUID, String> found = memberNames(
+                userIds.stream().filter(userId -> !accounts.isGuest(userId)).toList());
+        Map<UUID, String> ordered = new LinkedHashMap<>();
+        userIds.forEach(userId ->
+                ordered.put(userId, accounts.guestName(userId).orElseGet(() -> found.getOrDefault(userId, ""))));
+        return ordered;
+    }
+
+    /**
      * 보는 사람에게 보이는 이름 — 모임장으로 보면 늘 이름, 아니면 차단 관계인 사람은 "멤버"(앱의 근무표 화면과 같다). 본인은 "나"가 아니라 이름이다.
      */
     Map<UUID, String> shownNames(UUID viewer, boolean asOwner, Collection<UUID> userIds) {
+        return shownNames(viewer, asOwner, MemberAccounts.NONE, userIds);
+    }
+
+    /** {@link #shownNames(UUID, boolean, Collection)}에 임시 멤버 이름을 얹는다 — 임시 멤버는 차단 가림이 없어 늘 이름이 보인다. */
+    Map<UUID, String> shownNames(UUID viewer, boolean asOwner, MemberAccounts accounts, Collection<UUID> userIds) {
+        Map<UUID, String> accountsShown = shownAccountNames(
+                viewer,
+                asOwner,
+                userIds.stream().filter(userId -> !accounts.isGuest(userId)).toList());
+        Map<UUID, String> shown = new LinkedHashMap<>();
+        userIds.forEach(userId ->
+                shown.put(userId, accounts.guestName(userId).orElseGet(() -> accountsShown.getOrDefault(userId, ""))));
+        return shown;
+    }
+
+    private Map<UUID, String> shownAccountNames(UUID viewer, boolean asOwner, Collection<UUID> userIds) {
         Map<UUID, String> all = memberNames(userIds);
         if (asOwner) {
             return all;
@@ -697,13 +741,17 @@ public final class RosterDesk {
         };
     }
 
-    /** 어김 한 줄 — "도윤 · 근무 간 최소 휴식 시간 11시간 · 실제 8시간 · 12월 12일(토)". */
-    Map<String, Object> violation(ConditionViolation violation, Map<UUID, String> people) {
+    /**
+     * 어김 한 줄 — "도윤 · 근무 간 최소 휴식 시간 11시간 · 실제 8시간 · 12월 12일(토)".
+     *
+     * @param accounts 어김의 사람(근무 멤버 번호)을 회원 번호로 옮기는 짝 — 이름은 회원 번호로 찾는다
+     */
+    Map<String, Object> violation(ConditionViolation violation, MemberAccounts accounts, Map<UUID, String> people) {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("condition", conditionLabel(violation.kind()));
         line.put(
                 "people",
-                violation.userIds().stream()
+                accounts.userIdsOf(violation.memberIds()).stream()
                         .map(userId -> people.getOrDefault(userId, HIDDEN_NAME))
                         .toList());
         if (violation.limit() != null) {
@@ -719,14 +767,14 @@ public final class RosterDesk {
         return line;
     }
 
-    /** 카드의 어김 줄 — 앱이 같은 모양으로 그린다. */
-    ArrayNode violationsJson(List<ConditionViolation> violations, Map<UUID, String> people) {
+    /** 카드의 어김 줄 — 앱이 같은 모양으로 그린다. 사람은 회원 번호로 싣는다({@code accounts}). */
+    ArrayNode violationsJson(List<ConditionViolation> violations, MemberAccounts accounts, Map<UUID, String> people) {
         ArrayNode lines = json.createArrayNode();
         for (ConditionViolation found : violations) {
             ObjectNode line =
                     lines.addObject().put("kind", found.kind().name()).put("label", conditionLabel(found.kind()));
             ArrayNode who = line.putArray("people");
-            found.userIds().forEach(userId -> who.addObject()
+            accounts.userIdsOf(found.memberIds()).forEach(userId -> who.addObject()
                     .put("userId", userId.toString())
                     .put("name", people.getOrDefault(userId, HIDDEN_NAME)));
             if (found.limit() != null) {
@@ -781,8 +829,9 @@ public final class RosterDesk {
         fields.put(
                 "shifts",
                 swap.cells().stream()
-                        .map(cell -> people.getOrDefault(cell.userId(), HIDDEN_NAME) + " · " + dayLabel(cell.date())
-                                + " " + cellLabel(roster.rules(), cell.shiftId(), cell.positionId()))
+                        .map(cell ->
+                                people.getOrDefault(swap.ownerOf(cell), HIDDEN_NAME) + " · " + dayLabel(cell.date())
+                                        + " " + cellLabel(roster.rules(), cell.shiftId(), cell.positionId()))
                         .toList());
         fields.put("status", swapStatusLabel(swap.status()));
         fields.put("deadline", when(swap.deadline(), zone));
@@ -792,7 +841,7 @@ public final class RosterDesk {
                 fields.put(
                         "broken_rules",
                         view.check().violations().stream()
-                                .map(found -> violation(found, people))
+                                .map(found -> violation(found, view.check().accounts(), people))
                                 .toList());
             }
         }
@@ -806,7 +855,10 @@ public final class RosterDesk {
     /** 요청에 나오는 사람들. */
     static List<UUID> peopleOf(SwapView view) {
         List<UUID> people = new ArrayList<>();
-        view.swap().cells().forEach(cell -> people.add(cell.userId()));
+        view.swap().cells().stream()
+                .map(cell -> view.swap().ownerOf(cell))
+                .filter(java.util.Objects::nonNull)
+                .forEach(people::add);
         people.add(view.swap().requesterId());
         if (view.swap().targetId() != null) {
             people.add(view.swap().targetId());
@@ -941,6 +993,10 @@ public final class RosterDesk {
                     "ROSTER_SWAP_BREAKS_CONDITIONS", "바꾸면 근무 조건을 어겨요.");
             case RosterEditBreaksConditionsException breaks -> refusal(
                     "ROSTER_EDIT_BREAKS_CONDITIONS", RosterErrorSentences.EDIT_BREAKS_CONDITIONS);
+            case RosterConversionUnconfirmedException unconfirmed -> refusal(
+                    "ROSTER_CONVERSION_UNCONFIRMED",
+                    RosterErrorSentences.conversionUnconfirmed(
+                            unconfirmed.violations().size()));
             case RosterPrecheckFailedException precheck -> refusal(
                     "ROSTER_PRECHECK_FAILED", "근무할 멤버가 부족해요. 사전 점검을 확인해 주세요.");
             case RosterWarningsUnconfirmedException warnings -> refusal(

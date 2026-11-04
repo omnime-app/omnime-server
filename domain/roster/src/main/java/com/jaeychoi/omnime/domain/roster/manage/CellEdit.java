@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster.manage;
 
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.check.CellChange;
@@ -16,6 +17,7 @@ import com.jaeychoi.omnime.domain.roster.check.Shortage;
  * @param base 바꾸기 전 칸 — 게시된 근무표면 게시본, 아니면 다듬기
  * @param violations 바꾸면 새로 생기는 반드시 지킬 조건의 어김 — 있으면 "조건 무시하고 변경"로만 한다
  * @param shortages 바꾸면 새로 생기는 부족한 칸 — 비우기에서 나온다
+ * @param accounts 칸·어김의 사람(근무 멤버 번호)을 회원 번호로 옮기는 짝
  */
 public record CellEdit(
         Roster roster,
@@ -23,7 +25,8 @@ public record CellEdit(
         CellChange change,
         List<RosterAssignment> base,
         List<ConditionViolation> violations,
-        List<Shortage> shortages) {
+        List<Shortage> shortages,
+        MemberAccounts accounts) {
 
     public CellEdit {
         base = List.copyOf(base);

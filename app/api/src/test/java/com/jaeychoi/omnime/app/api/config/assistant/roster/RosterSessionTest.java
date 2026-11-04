@@ -419,6 +419,44 @@ class RosterSessionTest {
         assertThat(world.rosters.snapshot(made.id()).orElseThrow().dayDemands()).hasSize(1);
     }
 
+    @Test
+    void temporaryMembersGoInTheSessionAndOnTheConfirmCardAndAreMadeWithTheRoster() {
+        JsonNode bad = set("임시 멤버 하나 더", "{\"guests\":[\"" + "가".repeat(21) + "\"]}");
+        assertThat(bad.toString()).contains("임시 멤버 이름은 최대 20자까지 적을 수 있어요.");
+
+        JsonNode out = set(
+                "12월 근무표 카페 기본으로 직접 짤게, 멤버 그대로, 유진은 임시 멤버로 캐셔만 주 3일",
+                "{\"from\":\"2026-12-01\",\"to\":\"2026-12-31\",\"rule\":\"카페 기본\",\"mode\":\"DIRECT\","
+                        + "\"keep\":[\"MEMBERS\",\"DAY_DEMAND\"],\"guests\":[\"유진:캐셔|3\"]}");
+
+        assertThat(texts(out.path("filled"))).contains("임시 멤버 유진 추가");
+        assertThat(out.path("call_next").asText()).as(out.toString()).isEqualTo("roster_confirm");
+
+        world.call(world.owner, "만들어 줘", "roster_confirm", "{}");
+        PendingAction card = world.card(world.owner);
+        assertThat(texts(world.shown(card).path("lines"))).first().isEqualTo("멤버 9명 · 임시 멤버 1명");
+        assertThat(world.shown(card).path("guests").get(0).path("name").asText())
+                .isEqualTo("유진");
+        assertThat(world.shown(card)
+                        .path("guests")
+                        .get(0)
+                        .path("positions")
+                        .get(0)
+                        .asText())
+                .isEqualTo("캐셔");
+
+        JsonNode result = world.confirm(world.owner, card, "{}").result().orElseThrow();
+
+        var made = world.rosters
+                .snapshot(UUID.fromString(result.path("rosterId").asText()))
+                .orElseThrow();
+        assertThat(made.guests()).singleElement().satisfies(guest -> {
+            assertThat(guest.guestName()).isEqualTo("유진");
+            assertThat(guest.positionIds()).containsExactly(RosterAgentWorld.CASHIER);
+            assertThat(guest.weeklyMaxDays()).isEqualTo(3);
+        });
+    }
+
     // ---- 권한·수명 ----
 
     @Test

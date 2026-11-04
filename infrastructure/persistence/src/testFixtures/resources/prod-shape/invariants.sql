@@ -13,6 +13,8 @@
 --                   deleted_team_id_has_no_team_row를 지웠다(칸이 없다 — 이미 지운 모임은 묘비 teams 줄로 옮겼다). 더한 점검: 지운 모임의 일정은
 --                   모두 지움 표시(deleted_team_schedules_are_deleted), 지운 모임은 이름·사진·초대 해시가 비어 있음(deleted_team_is_cleared),
 --                   근무표 근무만 누구에게 줄이 없음(team_schedule_invite_matches_kind).
+-- 근무 멤버 번호(11-04)가 바꾼 점검: roster_published_cell_one_per_day를 member_id 판으로. 더한 점검: 근무 멤버는 회원·임시 중 하나
+--                   (roster_member_has_one_kind).
 -- PR-E가 바꾼 점검: read_only_is_server_import를 출처 곁 줄(schedule_origins) 판으로. 지운 점검: owner_copies_match(회차 예외의 user_id 칸이
 --                   없다), schedule_status_is_active(status 칸이 없다). 더한 점검: 기념일 곁 줄은 성격이 기념일인 일정만
 --                   (anniversary_row_in_anniversary_kind), 반복 없는 일정의 단계 체크는 시작 날(one_off_step_check_on_start_day).
@@ -29,12 +31,22 @@ HAVING COUNT(*) > 1;
 
 -- check: roster_published_cell_one_per_day
 -- why: ⑤ 근무표 게시본의 한 칸(사람×날×근무)은 한 줄. PR-B: roster_cells의 지금 칸(retired_at 없음)끼리 — uq_roster_cells_live가 지킨다.
---      빠진 칸(retired)은 같은 열쇠가 여럿일 수 있다(지난날의 바뀐 칸이 일정마다 하나).
-SELECT c.roster_id, c.user_id, c.work_date, c.shift_type_id, COUNT(*) AS cells
+--      빠진 칸(retired)은 같은 열쇠가 여럿일 수 있다(지난날의 바뀐 칸이 일정마다 하나). 근무 멤버 번호(11-04): 사람은 member_id다.
+SELECT c.roster_id, c.member_id, c.work_date, c.shift_type_id, COUNT(*) AS cells
   FROM roster_cells c
  WHERE c.retired_at IS NULL
- GROUP BY c.roster_id, c.user_id, c.work_date, c.shift_type_id
+ GROUP BY c.roster_id, c.member_id, c.work_date, c.shift_type_id
 HAVING COUNT(*) > 1;
+
+-- check: roster_member_has_one_kind
+-- why: 근무 멤버 번호(11-04, 임시 멤버 서버 1) — 근무 멤버 줄마다 회원 줄(roster_member_accounts)이나 임시 멤버 줄(roster_member_guests) 중
+--      정확히 하나. 두 곁 표가 따로라 DB 제약으로는 못 막고, 멤버를 넣는 코드·회원 전환이 한 트랜잭션에서 지킨다.
+SELECT k.roster_id, k.member_id, k.kinds
+  FROM (SELECT m.roster_id, m.member_id,
+               (SELECT COUNT(*) FROM roster_member_accounts a WHERE a.roster_id = m.roster_id AND a.member_id = m.member_id)
+             + (SELECT COUNT(*) FROM roster_member_guests g WHERE g.roster_id = m.roster_id AND g.member_id = m.member_id) AS kinds
+          FROM roster_members m) k
+ WHERE k.kinds <> 1;
 
 -- check: shift_row_in_shift_category
 -- why: ① 근무 줄이 있는 일정은 성격이 근무(SHIFT)다(#537) — 개인 근무는 그 종류의 성격, 근무표 근무는 모임 일정의 성격. 지운 일정도 본다

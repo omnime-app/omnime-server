@@ -75,6 +75,7 @@ class ScheduleSideTeamSchedulesTest {
     private static final EditRosterMembers NO_ROSTERS = new EditRosterMembers(
             new InMemoryRosters(),
             new RosterGate(new InMemoryRosters(), new FixedRosterTeams()),
+            new com.jaeychoi.omnime.domain.roster.InMemoryRosterTemplates(),
             new RosterLimits(20, 1240, 62),
             RosterCalendar.NONE,
             RosterEvents.NONE,

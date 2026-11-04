@@ -92,8 +92,10 @@ prompts:
   # 11-01: 개인 근무(개인 근무 서버 설계 8절 · 10-31 정정: 근무 에이전트가 든다) — 넣기는 list_shift_types → propose_shifts 한 번, 시간대가 없고 시각을
   # 말했으면 propose_shift_types, 연장은 propose_shift_overtime(길이·끝난 때 말 꼴만, 분은 서버가 센다), 합계는 get_shift_totals. 보기는 list_my_shifts +
   # list_schedules(개인 근무에 shift 칸). not_proposed 메시지와 more도 그대로 옮긴다.
+  # 11-05: 임시 멤버(임시 멤버 서버 3) 한 줄 — 넣기는 propose_roster_guest, 회원으로 전환은 propose_roster_guest_conversion(guest·name),
+  # 근무표 만들기 세션은 guests 칸. 막는 규칙은 도구 안의 코드다.
   agent-roster:
-    version: agent-roster-2026-11-01
+    version: agent-roster-2026-11-05
     schema: 1
     text: agent/roster.txt
     values: [today, zone]

@@ -304,11 +304,13 @@ class RosterSwapTest {
                 .containsExactlyInAnyOrder("2026-12-12 07:00", "2026-12-14 07:00");
         assertThat(world.calendar.live.size()).isEqualTo(calendarBefore.size());
         assertThat(world.swaps.swappedCells(roster.id()))
-                .containsOnlyKeys(new CellKey(minji, DEC_12, CLOSE), new CellKey(seoyeon, DEC_12, OPEN));
+                .containsOnlyKeys(
+                        new CellKey(world.member(roster.id(), minji), DEC_12, CLOSE),
+                        new CellKey(world.member(roster.id(), seoyeon), DEC_12, OPEN));
         assertThat(world.view.get(world.owner, roster.id()).assignments())
                 .as("초안에도 같은 칸이 들어간다")
-                .contains(RosterAssignment.manual(minji, DEC_12, CLOSE, BARISTA))
-                .contains(RosterAssignment.manual(seoyeon, DEC_12, OPEN, BARISTA));
+                .contains(RosterAssignment.manual(world.member(roster.id(), minji), DEC_12, CLOSE, BARISTA))
+                .contains(RosterAssignment.manual(world.member(roster.id(), seoyeon), DEC_12, OPEN, BARISTA));
         assertThat(applied.draftKept()).isFalse();
         assertThat(ownerCard(roster).pendingSwapApprovals()).isZero();
         assertThat(world.swapNotices)
@@ -318,7 +320,9 @@ class RosterSwapTest {
 
         assertThat(world.swaps.swappedCells(roster.id()))
                 .as("모임장이 다시 게시해도 그대로인 칸의 \"바뀐 칸\"은 남는다")
-                .containsOnlyKeys(new CellKey(minji, DEC_12, CLOSE), new CellKey(seoyeon, DEC_12, OPEN));
+                .containsOnlyKeys(
+                        new CellKey(world.member(roster.id(), minji), DEC_12, CLOSE),
+                        new CellKey(world.member(roster.id(), seoyeon), DEC_12, OPEN));
     }
 
     @Test
@@ -617,8 +621,9 @@ class RosterSwapTest {
                 .isTrue();
         assertThat(world.view.get(world.owner, roster.id()).assignments())
                 .as("초안이 이긴다 — 민지의 오픈도 준호의 마감도 그대로")
-                .contains(RosterAssignment.manual(junho, DEC_12, CLOSE, BARISTA))
-                .anyMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_12));
+                .contains(RosterAssignment.manual(world.member(roster.id(), junho), DEC_12, CLOSE, BARISTA))
+                .anyMatch(cell -> cell.memberId().equals(world.member(roster.id(), minji))
+                        && cell.date().equals(DEC_12));
         assertThat(published(roster, junho, DEC_12))
                 .map(RosterAssignment::shiftId)
                 .contains(OPEN);
@@ -663,17 +668,19 @@ class RosterSwapTest {
         PublishedSwaps owners =
                 world.viewSwaps.onPublished(world.owner, world.published.table(world.owner, roster.id()));
 
-        assertThat(mine.open()).containsOnlyKeys(new CellKey(minji, DEC_12, OPEN));
+        assertThat(mine.open()).containsOnlyKeys(new CellKey(world.member(roster.id(), minji), DEC_12, OPEN));
         assertThat(others.open()).as("진행 중인 바꾸기는 두 사람과 모임장만").isEmpty();
-        assertThat(owners.open()).containsOnlyKeys(new CellKey(minji, DEC_12, OPEN));
+        assertThat(owners.open()).containsOnlyKeys(new CellKey(world.member(roster.id(), minji), DEC_12, OPEN));
 
         world.answerSwap.accept(junho, give.id());
         world.answerSwap.approve(world.owner, give.id(), false);
 
         PublishedSwaps after = world.viewSwaps.onPublished(haeun, world.published.table(haeun, roster.id()));
         assertThat(after.open()).isEmpty();
-        assertThat(after.applied()).containsOnlyKeys(new CellKey(junho, DEC_12, OPEN));
-        assertThat(after.applied().get(new CellKey(junho, DEC_12, OPEN)).requesterId())
+        assertThat(after.applied()).containsOnlyKeys(new CellKey(world.member(roster.id(), junho), DEC_12, OPEN));
+        assertThat(after.applied()
+                        .get(new CellKey(world.member(roster.id(), junho), DEC_12, OPEN))
+                        .requesterId())
                 .isEqualTo(minji);
         assertThat(world.viewSwaps.get(minji, give.id()).check())
                 .as("닫힌 요청은 다시 세지 않는다")
@@ -1113,7 +1120,7 @@ class RosterSwapTest {
         world.requests.replace(
                 roster.id(),
                 new MemberRequest(
-                        sora,
+                        world.member(roster.id(), sora),
                         List.of(new RequestDay(DEC_12, RequestKind.UNAVAILABLE, null)),
                         null,
                         null,
@@ -1147,7 +1154,8 @@ class RosterSwapTest {
 
     private java.util.Optional<RosterAssignment> published(Roster roster, UUID userId, LocalDate date) {
         return world.rosters.publishedSnapshot(roster.id()).orElseThrow().assignments().stream()
-                .filter(cell -> cell.userId().equals(userId) && cell.date().equals(date))
+                .filter(cell -> cell.memberId().equals(world.member(roster.id(), userId))
+                        && cell.date().equals(date))
                 .findFirst();
     }
 
@@ -1155,7 +1163,9 @@ class RosterSwapTest {
         int revision = world.rosters.find(roster.id()).orElseThrow().publishedRevision();
         return world.rosters
                 .locked(roster.id(), locked -> locked.linkedCells(revision).stream()
-                        .filter(linked -> linked.cell().key().equals(new CellKey(userId, date, shiftId)))
+                        .filter(linked -> linked.cell()
+                                .key()
+                                .equals(new CellKey(world.member(roster.id(), userId), date, shiftId)))
                         .map(LinkedCell::scheduleId)
                         .findFirst()
                         .orElseThrow())

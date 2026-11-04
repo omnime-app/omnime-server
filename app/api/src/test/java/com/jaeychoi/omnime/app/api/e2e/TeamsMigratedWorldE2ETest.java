@@ -427,11 +427,12 @@ class TeamsMigratedWorldE2ETest {
                 """
                 SELECT CASE WHEN m.removed_at IS NULL THEN NULL
                             WHEN EXISTS (SELECT 1 FROM team_members tm
-                                          WHERE tm.team_id = r.team_id AND tm.user_id = m.user_id AND tm.left_at IS NULL
+                                          WHERE tm.team_id = r.team_id AND tm.user_id = ma.user_id AND tm.left_at IS NULL
                                             AND tm.joined_at <= m.removed_at) THEN 'REMOVED'
                             ELSE 'TEAM_LEFT' END
                   FROM roster_members m JOIN rosters r ON r.id = m.roster_id
-                 WHERE m.roster_id = ?::uuid AND m.user_id = ?
+                  JOIN roster_member_accounts ma ON ma.roster_id = m.roster_id AND ma.member_id = m.member_id
+                 WHERE m.roster_id = ?::uuid AND ma.user_id = ?
                 """,
                 String.class,
                 CAFE_ROSTER,

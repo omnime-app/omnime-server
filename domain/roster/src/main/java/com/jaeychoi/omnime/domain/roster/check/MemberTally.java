@@ -12,7 +12,7 @@ import java.util.UUID;
  * @param unmet 들어주지 못한 신청, 날짜 차례
  */
 public record MemberTally(
-        UUID userId,
+        UUID memberId,
         int shifts,
         int days,
         int workedMinutes,

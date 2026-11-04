@@ -53,9 +53,10 @@ public class ViewPublishedRoster {
         if (!view.member()) {
             throw new RosterNotFoundException(rosterId);
         }
-        MemberTally tally = check.tallyOf(view.snapshot(), userId);
+        UUID memberId = view.snapshot().memberOf(userId).orElseThrow().memberId();
+        MemberTally tally = check.tallyOf(view.snapshot(), memberId);
         return PublishedShifts.of(view.snapshot())
-                .summaryOf(userId)
+                .summaryOf(memberId)
                 .withRequests(tally.requestsMet(), tally.requestsTotal(), tally.unmet());
     }
 }

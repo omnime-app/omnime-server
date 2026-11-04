@@ -40,7 +40,8 @@ class ShiftAgentToolsTest {
                         "propose_shifts",
                         "propose_shift_types",
                         "propose_shift_overtime")
-                .hasSize(35);
+                .as("임시 멤버 카드 둘(서버 3)을 더해 37")
+                .hasSize(37);
         assertThat(AssistantAgents.SCHEDULE.toolNames()).doesNotContain("propose_shifts", "propose_shift_overtime");
     }
 

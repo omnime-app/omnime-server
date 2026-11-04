@@ -161,6 +161,7 @@ import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
+import com.jaeychoi.omnime.domain.roster.manage.RosterConversionUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.manage.RosterEditBreaksConditionsException;
 import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.rules.InvalidRuleBookException;
@@ -1335,7 +1336,7 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(response.getStatusCode())
                 .body(response.getBody()
                         .withDetails(e.violations().stream()
-                                .map(RosterController.ViolationBody::from)
+                                .map(violation -> RosterController.ViolationBody.from(violation, e.accounts()))
                                 .toList()));
     }
 
@@ -1352,7 +1353,27 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(response.getStatusCode())
                 .body(response.getBody()
                         .withDetails(e.violations().stream()
-                                .map(RosterController.ViolationBody::from)
+                                .map(violation -> RosterController.ViolationBody.from(violation, e.accounts()))
+                                .toList()));
+    }
+
+    /**
+     * 회원으로 전환하면 생기는 조건 위반 수가 확인 창이 본 수와 다르다(임시 멤버 서버 3). 지금 생기는 위반을 {@code details}에 싣는다(칸 바꾸기와
+     * 같은 모양) — 앱은 이 수로 확인 창을 다시 보이고 {@code seenViolations}로 다시 보낸다.
+     */
+    @ExceptionHandler(RosterConversionUnconfirmedException.class)
+    ResponseEntity<ErrorResponse> handleRosterConversionUnconfirmed(
+            RosterConversionUnconfirmedException e, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = respond(
+                HttpStatus.CONFLICT,
+                e,
+                RosterErrorSentences.conversionUnconfirmed(e.violations().size()),
+                request,
+                "ROSTER_CONVERSION_UNCONFIRMED");
+        return ResponseEntity.status(response.getStatusCode())
+                .body(response.getBody()
+                        .withDetails(e.violations().stream()
+                                .map(violation -> RosterController.ViolationBody.from(violation, e.accounts()))
                                 .toList()));
     }
 

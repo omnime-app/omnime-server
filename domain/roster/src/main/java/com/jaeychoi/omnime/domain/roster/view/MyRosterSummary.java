@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster.view;
 
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.check.UnmetRequest;
@@ -30,7 +31,8 @@ public record MyRosterSummary(
         int nightShifts,
         int requestsMet,
         int requestsTotal,
-        List<UnmetRequest> unmet) {
+        List<UnmetRequest> unmet,
+        MemberAccounts accounts) {
 
     public MyRosterSummary {
         cells = List.copyOf(cells);
@@ -49,6 +51,7 @@ public record MyRosterSummary(
                 nightShifts,
                 met,
                 total,
-                notMet);
+                notMet,
+                accounts);
     }
 }

@@ -2,6 +2,7 @@ package com.jaeychoi.omnime.domain.roster.swap;
 
 import java.util.List;
 
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.check.ConditionViolation;
 import com.jaeychoi.omnime.domain.roster.check.ShiftLoad;
@@ -28,7 +29,8 @@ public record SwapView(RosterSwap swap, Roster roster, boolean viewerIsOwner, Ch
      * @param requester 요청한 사람의 바꾼 뒤 근무 — 맞교환이면 받을 칸의 날, 넘기기면 내놓는 날(그날 쉰다)
      * @param target 상대의 바꾼 뒤 근무 — 받을 칸의 날
      */
-    public record Check(List<ConditionViolation> violations, ShiftLoad requester, ShiftLoad target) {
+    public record Check(
+            List<ConditionViolation> violations, ShiftLoad requester, ShiftLoad target, MemberAccounts accounts) {
 
         public Check {
             violations = List.copyOf(violations);

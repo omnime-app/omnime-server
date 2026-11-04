@@ -58,6 +58,12 @@ class AgentPromptTextTest {
                         "\"근무 끝\", \"퇴근\", \"이제 끝났다\" pass no length and no ended_at",
                         "Never work out the minutes yourself",
                         "-> get_shift_totals with period");
+        assertThat(roster)
+                .as("임시 멤버 넣기·회원으로 전환은 카드 도구 둘이다(임시 멤버 서버 3)")
+                .contains(
+                        "propose_roster_guest (",
+                        "propose_roster_guest_conversion when one joined",
+                        "they go in guests");
         assertThat(guide).contains("overtime such as \"2시간 연장했어\", \"근무 끝\", \"퇴근\"");
         assertThat(PromptCatalog.bundled().text("agent-route")).contains("연장, 퇴근) is ROSTER");
         assertThat(PromptCatalog.bundled().text("agent-team", now))

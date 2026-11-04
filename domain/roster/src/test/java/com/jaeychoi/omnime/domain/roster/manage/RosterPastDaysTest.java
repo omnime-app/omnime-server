@@ -84,7 +84,9 @@ class RosterPastDaysTest {
                 world.owner, roster.id(), DEC_9, List.of(new DayDemand(DEC_9, OPEN, BARISTA, 2))));
 
         world.assign.replaceDays(world.owner, roster.id(), List.of(paint(minji, DEC_10), paint(seoyeon, DEC_10)));
-        assertThat(cellsOn(DEC_10)).extracting(RosterAssignment::userId).containsExactlyInAnyOrder(minji, seoyeon);
+        assertThat(cellsOn(DEC_10))
+                .extracting(cell -> world.accountOf(cell.memberId()))
+                .containsExactlyInAnyOrder(minji, seoyeon);
         assertThat(world.dayDemand.replace(
                         world.owner, roster.id(), DEC_10, List.of(new DayDemand(DEC_10, OPEN, BARISTA, 2))))
                 .hasSize(1);
@@ -157,11 +159,11 @@ class RosterPastDaysTest {
         Set<UUID> pastSchedules = scheduleIdsBefore(DEC_10);
         world.clock.set(DEC_9_NOON);
         // 그날이 오늘일 때 고친 칸 — 게시하기 전에 지난날이 된다.
-        UUID dec9Worker = publishedCellsOn(DEC_9).getFirst().userId();
+        UUID dec9Worker = world.accountOf(publishedCellsOn(DEC_9).getFirst().memberId());
         UUID other = dec9Worker.equals(minji) ? seoyeon : minji;
         world.assign.replaceDays(world.owner, roster.id(), List.of(paint(other, DEC_9), clear(dec9Worker, DEC_9)));
         world.clock.set(DEC_10_NOON);
-        UUID dec12Worker = publishedCellsOn(DEC_12).getFirst().userId();
+        UUID dec12Worker = world.accountOf(publishedCellsOn(DEC_12).getFirst().memberId());
         UUID dec12Other = dec12Worker.equals(minji) ? seoyeon : minji;
         world.assign.replaceDays(
                 world.owner, roster.id(), List.of(paint(dec12Other, DEC_12), clear(dec12Worker, DEC_12)));
@@ -169,13 +171,15 @@ class RosterPastDaysTest {
 
         publish();
 
-        assertThat(publishedCellsOn(DEC_9)).extracting(RosterAssignment::userId).containsExactly(dec9Worker);
+        assertThat(publishedCellsOn(DEC_9))
+                .extracting(cell -> world.accountOf(cell.memberId()))
+                .containsExactly(dec9Worker);
         assertThat(cellsOn(DEC_9))
                 .as("다듬기의 지난날도 게시된 칸으로 돌아온다")
-                .extracting(RosterAssignment::userId)
+                .extracting(cell -> world.accountOf(cell.memberId()))
                 .containsExactly(dec9Worker);
         assertThat(publishedCellsOn(DEC_12))
-                .extracting(RosterAssignment::userId)
+                .extracting(cell -> world.accountOf(cell.memberId()))
                 .containsExactly(dec12Other);
         assertThat(scheduleIdsBefore(DEC_10)).as("지난날의 근무 일정은 그대로").isEqualTo(pastSchedules);
         assertThat(world.calendar.removed.values())
@@ -193,7 +197,7 @@ class RosterPastDaysTest {
     void removingAMemberKeepsTheirPastCellsAndClearsOnlyFromToday() {
         world.clock.set(DEC_10_NOON);
         List<RosterAssignment> minjiPast = pastCells(world.view.get(world.owner, roster.id())).stream()
-                .filter(cell -> cell.userId().equals(minji))
+                .filter(cell -> world.isAccount(cell.memberId(), minji))
                 .toList();
         assertThat(minjiPast).isNotEmpty();
         Set<UUID> pastSchedules = scheduleIdsBefore(DEC_10);
@@ -202,28 +206,28 @@ class RosterPastDaysTest {
 
         RosterSnapshot draft = world.view.get(world.owner, roster.id());
         assertThat(draft.members())
-                .filteredOn(member -> member.userId().equals(minji))
+                .filteredOn(member -> member.accountId().equals(minji))
                 .singleElement()
                 .satisfies(member -> {
                     assertThat(member.left()).isTrue();
                     assertThat(member.leftReason()).as("모임장이 뺐다 — 이름은 그대로 보인다").isEqualTo(LeftReason.REMOVED);
                 });
         assertThat(draft.assignments())
-                .filteredOn(cell -> cell.userId().equals(minji))
+                .filteredOn(cell -> world.isAccount(cell.memberId(), minji))
                 .containsExactlyInAnyOrderElementsOf(minjiPast);
         assertThat(scheduleIdsBefore(DEC_10)).isEqualTo(pastSchedules);
         world.members.remove(world.owner, roster.id(), minji);
         assertThat(world.view.get(world.owner, roster.id()).assignments())
                 .as("이미 빠진 줄을 다시 빼도 지난날은 그대로")
-                .filteredOn(cell -> cell.userId().equals(minji))
+                .filteredOn(cell -> world.isAccount(cell.memberId(), minji))
                 .hasSize(minjiPast.size());
 
         publish();
 
         RosterSnapshot published = world.rosters.publishedSnapshot(roster.id()).orElseThrow();
-        assertThat(published.members()).extracting(RosterMember::userId).contains(minji);
+        assertThat(published.members()).extracting(RosterMember::accountId).contains(minji);
         assertThat(published.assignments())
-                .filteredOn(cell -> cell.userId().equals(minji))
+                .filteredOn(cell -> world.isAccount(cell.memberId(), minji))
                 .extracting(RosterAssignment::date)
                 .allSatisfy(date -> assertThat(date).isBefore(DEC_10))
                 .hasSize(minjiPast.size());
@@ -256,7 +260,7 @@ class RosterPastDaysTest {
 
     private RosterMember rowOf(UUID userId) {
         return world.view.get(world.owner, roster.id()).members().stream()
-                .filter(member -> member.userId().equals(userId))
+                .filter(member -> member.accountId().equals(userId))
                 .findFirst()
                 .orElseThrow();
     }

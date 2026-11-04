@@ -125,6 +125,8 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskAnswe
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterCellsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterDeadlineTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterGuestConversionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterGuestTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterOwnerAlertTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
@@ -552,6 +554,7 @@ import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ConvertRosterGuest;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
@@ -4375,6 +4378,7 @@ public class DomainConfig {
     EditRosterMembers editRosterMembers(
             Rosters rosters,
             RosterGate rosterGate,
+            RosterTemplates rosterTemplates,
             RosterLimits rosterLimits,
             RosterCalendar rosterCalendar,
             RosterEvents rosterEvents,
@@ -4382,10 +4386,31 @@ public class DomainConfig {
         return new EditRosterMembers(
                 rosters,
                 rosterGate,
+                rosterTemplates,
                 rosterLimits,
                 rosterCalendar,
                 rosterEvents,
                 closeStaleRosterSwaps,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ConvertRosterGuest convertRosterGuest(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTemplates rosterTemplates,
+            CheckRoster checkRoster,
+            RosterSolveRuns rosterSolveRuns,
+            RosterCalendar rosterCalendar,
+            RosterEvents rosterEvents) {
+        return new ConvertRosterGuest(
+                rosters,
+                rosterGate,
+                rosterTemplates,
+                checkRoster,
+                rosterSolveRuns,
+                rosterCalendar,
+                rosterEvents,
                 Clock.systemUTC());
     }
 
@@ -5857,6 +5882,21 @@ public class DomainConfig {
     ProposeRosterDeadlineTool proposeRosterDeadlineTool(
             RosterDesk agentRosterDesk, ViewRosterRequests viewRosterRequests, UpdateRoster updateRoster) {
         return new ProposeRosterDeadlineTool(agentRosterDesk, viewRosterRequests, updateRoster, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterGuestTool proposeRosterGuestTool(
+            RosterDesk agentRosterDesk,
+            ViewRosters viewRosters,
+            EditRosterMembers editRosterMembers,
+            RosterLimits rosterLimits) {
+        return new ProposeRosterGuestTool(agentRosterDesk, viewRosters, editRosterMembers, rosterLimits);
+    }
+
+    @Bean
+    ProposeRosterGuestConversionTool proposeRosterGuestConversionTool(
+            RosterDesk agentRosterDesk, ViewRosters viewRosters, ConvertRosterGuest convertRosterGuest) {
+        return new ProposeRosterGuestConversionTool(agentRosterDesk, viewRosters, convertRosterGuest);
     }
 
     @Bean
