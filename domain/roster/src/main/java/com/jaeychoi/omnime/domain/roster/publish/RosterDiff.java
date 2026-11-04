@@ -64,14 +64,14 @@ record RosterDiff(
     }
 
     /** 앞 revision에 칸이 있던 사람. */
-    Set<UUID> previousUsers() {
-        return previous.stream().map(linked -> linked.cell().userId()).collect(Collectors.toSet());
+    Set<UUID> previousMembers() {
+        return previous.stream().map(linked -> linked.cell().memberId()).collect(Collectors.toSet());
     }
 
     /** 다음 revision에서 이 사람의 근무 날 수. */
-    int workDaysOf(UUID userId) {
+    int workDaysOf(UUID memberId) {
         return (int) next.stream()
-                .filter(cell -> cell.userId().equals(userId))
+                .filter(cell -> cell.memberId().equals(memberId))
                 .map(RosterAssignment::date)
                 .distinct()
                 .count();
@@ -80,31 +80,31 @@ record RosterDiff(
     /** 사람마다 바뀐 날들, 날짜 차례. 칸이 하나라도 다른 날만 든다. */
     Map<UUID, List<ShiftDayChange>> dayChanges(RuleBook rules) {
         Map<MemberDay, Boolean> touched = new LinkedHashMap<>();
-        added.forEach(cell -> touched.put(new MemberDay(cell.userId(), cell.date()), true));
-        removed.forEach(linked ->
-                touched.put(new MemberDay(linked.cell().userId(), linked.cell().date()), true));
+        added.forEach(cell -> touched.put(new MemberDay(cell.memberId(), cell.date()), true));
+        removed.forEach(linked -> touched.put(
+                new MemberDay(linked.cell().memberId(), linked.cell().date()), true));
         changed.forEach(pair ->
-                touched.put(new MemberDay(pair.after().userId(), pair.after().date()), true));
-        Map<UUID, TreeMap<LocalDate, ShiftDayChange>> byUser = new LinkedHashMap<>();
+                touched.put(new MemberDay(pair.after().memberId(), pair.after().date()), true));
+        Map<UUID, TreeMap<LocalDate, ShiftDayChange>> byMember = new LinkedHashMap<>();
         for (MemberDay day : touched.keySet()) {
             List<RosterAssignment> was = previous.stream()
                     .map(LinkedCell::cell)
-                    .filter(cell ->
-                            cell.userId().equals(day.userId()) && cell.date().equals(day.date()))
+                    .filter(cell -> cell.memberId().equals(day.memberId())
+                            && cell.date().equals(day.date()))
                     .toList();
             List<RosterAssignment> is = next.stream()
-                    .filter(cell ->
-                            cell.userId().equals(day.userId()) && cell.date().equals(day.date()))
+                    .filter(cell -> cell.memberId().equals(day.memberId())
+                            && cell.date().equals(day.date()))
                     .toList();
             boolean sameShifts = shiftIds(was).equals(shiftIds(is));
-            byUser.computeIfAbsent(day.userId(), any -> new TreeMap<>())
+            byMember.computeIfAbsent(day.memberId(), any -> new TreeMap<>())
                     .put(
                             day.date(),
                             new ShiftDayChange(
                                     day.date(), labels(rules, was, sameShifts), labels(rules, is, sameShifts)));
         }
         Map<UUID, List<ShiftDayChange>> result = new LinkedHashMap<>();
-        byUser.forEach((user, days) -> result.put(user, List.copyOf(days.values())));
+        byMember.forEach((member, days) -> result.put(member, List.copyOf(days.values())));
         return result;
     }
 

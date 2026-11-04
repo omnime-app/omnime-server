@@ -121,7 +121,7 @@ class JdbcRosterSolveRunsTest {
                 NOW.minusSeconds(86_400));
         rosters.insert(
                 roster,
-                List.of(new RosterMember(minji, List.of(RosterFixtures.BARISTA), null, MemberJoin.START)),
+                List.of(new RosterMember(minji, minji, List.of(RosterFixtures.BARISTA), null, MemberJoin.START)),
                 List.of());
         rosters.locked(roster.id(), locked -> {
             locked.updateStatus(RosterStatus.REQUESTING, NOW);

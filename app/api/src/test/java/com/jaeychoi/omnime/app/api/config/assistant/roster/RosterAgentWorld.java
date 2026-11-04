@@ -498,6 +498,19 @@ final class RosterAgentWorld {
         return cafeRules;
     }
 
+    /** 이 근무표에서 그 회원의 근무 멤버 번호 — 칸·신청은 근무 멤버 번호로 든다(새로 넣은 멤버는 회원 번호와 다르다). */
+    UUID member(UUID rosterId, UUID userId) {
+        return rosters.snapshot(rosterId)
+                .flatMap(snapshot -> snapshot.memberOf(userId))
+                .map(com.jaeychoi.omnime.domain.roster.RosterMember::memberId)
+                .orElseThrow(() -> new IllegalStateException("not a member of roster " + rosterId + ": " + userId));
+    }
+
+    /** 이 칸·신청(근무 멤버 번호)이 그 회원의 것인가. */
+    boolean isAccount(UUID memberId, UUID userId) {
+        return rosters.accountOfMember(memberId).map(userId::equals).orElse(false);
+    }
+
     private List<MemberInput> members() {
         return List.of(
                 new MemberInput(minji, List.of(BARISTA), null),
@@ -539,7 +552,7 @@ final class RosterAgentWorld {
         requests.replace(
                 created.id(),
                 new MemberRequest(
-                        sora,
+                        member(created.id(), sora),
                         List.of(new RequestDay(DEC_1.plusDays(11), RequestKind.UNAVAILABLE, null)),
                         null,
                         null,

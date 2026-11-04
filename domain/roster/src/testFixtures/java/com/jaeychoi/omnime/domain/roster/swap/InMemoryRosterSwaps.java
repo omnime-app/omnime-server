@@ -156,6 +156,6 @@ public class InMemoryRosterSwaps implements RosterSwaps {
     }
 
     private static String alertKey(UUID rosterId, CellKey cell) {
-        return rosterId + "|" + cell.userId() + "|" + cell.date() + "|" + cell.shiftId();
+        return rosterId + "|" + cell.memberId() + "|" + cell.date() + "|" + cell.shiftId();
     }
 }

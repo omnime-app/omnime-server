@@ -129,7 +129,7 @@ public class EditRosterCells {
                             : draft.assignments();
                     CellEdit edit = evaluate(draft, base, change, now);
                     if (edit.breaksConditions() && !forced) {
-                        throw new RosterEditBreaksConditionsException(edit.violations());
+                        throw new RosterEditBreaksConditionsException(edit.violations(), edit.accounts());
                     }
                     CellChange written = edit.breaksConditions() ? change.forced() : change;
                     if (roster.isPublished()) {
@@ -138,7 +138,7 @@ public class EditRosterCells {
                     }
                     Set<MemberDay> days = written.days();
                     List<RosterAssignment> cells = written.applyTo(base).stream()
-                            .filter(cell -> days.contains(new MemberDay(cell.userId(), cell.date())))
+                            .filter(cell -> days.contains(new MemberDay(cell.memberId(), cell.date())))
                             .toList();
                     locked.replaceDays(roster.draftRevision(), days, cells, now);
                     return new Applied(edit, false, false);
@@ -156,7 +156,7 @@ public class EditRosterCells {
         }
         Map<UUID, RosterMember> members = draft.members().stream()
                 .filter(member -> !member.left())
-                .collect(Collectors.toMap(RosterMember::userId, Function.identity()));
+                .collect(Collectors.toMap(RosterMember::memberId, Function.identity()));
         RosterInputs inputs = new RosterInputs(roster, limits);
         SubmittedRequests requests = check.requestsOf(draft);
         Set<CellKey> leaving = new HashSet<>();
@@ -174,7 +174,7 @@ public class EditRosterCells {
                 .filter(key -> !leaving.contains(key))
                 .collect(Collectors.toCollection(HashSet::new));
         for (RosterAssignment cell : change.added()) {
-            RosterMember member = members.get(cell.userId());
+            RosterMember member = members.get(cell.memberId());
             if (member == null) {
                 throw new InvalidRosterException(Reason.NOT_ROSTER_MEMBER, "not a member of this roster");
             }
@@ -185,7 +185,7 @@ public class EditRosterCells {
             if (!member.canDo(cell.positionId())) {
                 throw new InvalidRosterException(Reason.POSITION_NOT_ALLOWED, "the member cannot work this position");
             }
-            if (requests.has(cell.userId(), cell.date(), RequestKind.UNAVAILABLE)) {
+            if (requests.has(cell.memberId(), cell.date(), RequestKind.UNAVAILABLE)) {
                 throw new InvalidRosterException(Reason.MEMBER_UNAVAILABLE, "the member is unavailable that day");
             }
             if (!taken.add(cell.key())) {
@@ -201,7 +201,7 @@ public class EditRosterCells {
         List<Shortage> shortages = rulesOver(draft, after).check().shortages().stream()
                 .filter(shortage -> touched.contains(shortage.date()) && !short0.contains(slotOf(shortage)))
                 .toList();
-        return new CellEdit(roster, roster.isPublished(), change, base, violations, shortages);
+        return new CellEdit(roster, roster.isPublished(), change, base, violations, shortages, draft.accounts());
     }
 
     /** 이 칸들로 본 근무표의 규칙 — 근무표 경계와 신청을 다듬기 경고와 같이 함께 본다. */

@@ -75,7 +75,7 @@ public final class GetRosterRequestsTool implements AgentTool {
             }
             RequestStatus status = requests.status(me, seat.roster().id());
             Map<UUID, String> names = desk.memberNames(
-                    status.members().stream().map(MemberRequest::userId).toList());
+                    status.members().stream().map(status::accountOf).toList());
             Optional<String> said = input.text("name").filter(text -> !text.isBlank());
             if (said.isPresent()) {
                 RosterDesk.Who who = RosterDesk.who(said.get(), names);
@@ -101,12 +101,13 @@ public final class GetRosterRequestsTool implements AgentTool {
             fields.put("sent", status.submittedCount() + "/" + status.members().size());
             List<String> notSent = status.members().stream()
                     .filter(request -> !request.submitted())
-                    .map(request -> names.getOrDefault(request.userId(), ""))
+                    .map(request -> names.getOrDefault(status.accountOf(request), ""))
                     .toList();
             fields.put("not_sent", notSent);
             List<String> others = status.members().stream()
-                    .filter(request -> !request.submitted() && !request.userId().equals(me))
-                    .map(request -> names.getOrDefault(request.userId(), ""))
+                    .filter(request ->
+                            !request.submitted() && !status.accountOf(request).equals(me))
+                    .map(request -> names.getOrDefault(status.accountOf(request), ""))
                     .toList();
             return ToolOutput.of(List.of(desk.entityOf(seat, fields))).withOthersText(context, others);
         } catch (DomainException refused) {

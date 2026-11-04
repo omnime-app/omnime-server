@@ -168,7 +168,8 @@ class RosterCellsMigratedWorldE2ETest {
             assertThat(deletedVia(gone)).isEqualTo("ROSTER");
         }
         assertThat(jdbc.queryForList(
-                        "SELECT c.user_id::text FROM roster_cells c JOIN schedules s ON s.id = c.schedule_id"
+                        "SELECT ma.user_id::text FROM roster_cells c JOIN schedules s ON s.id = c.schedule_id"
+                                + " JOIN roster_member_accounts ma ON ma.roster_id = c.roster_id AND ma.member_id = c.member_id"
                                 + " WHERE c.roster_id = ?::uuid AND c.retired_at IS NULL AND c.swap_id = ?::uuid"
                                 + " AND s.deleted_at IS NULL ORDER BY c.work_date",
                         String.class,
@@ -195,8 +196,8 @@ class RosterCellsMigratedWorldE2ETest {
                         + "\",\"shiftId\":\"open\",\"positionId\":\"barista\"}],\"forced\":true}");
         ok(edited);
         String doyunShift = jdbc.queryForObject(
-                "SELECT schedule_id::text FROM roster_cells WHERE roster_id = ?::uuid AND user_id = ? AND work_date = ?"
-                        + " AND retired_at IS NULL",
+                "SELECT c.schedule_id::text FROM roster_cells c JOIN roster_member_accounts ma ON ma.roster_id = c.roster_id AND ma.member_id = c.member_id"
+                        + " WHERE c.roster_id = ?::uuid AND ma.user_id = ? AND c.work_date = ? AND c.retired_at IS NULL",
                 String.class,
                 CAFE,
                 DOYUN,
@@ -207,8 +208,9 @@ class RosterCellsMigratedWorldE2ETest {
 
         // ---- 4. 멤버 빼기 + 다시 게시: 민지를 오늘부터 뺀다. 지난날(501)은 이미 일했다 — 남는다. 앞으로 근무(바꿈으로 받은 D+4)는 지운다.
         String minjiFuture = jdbc.queryForObject(
-                "SELECT schedule_id::text FROM roster_cells WHERE roster_id = ?::uuid AND user_id = ? AND retired_at IS NULL"
-                        + " AND work_date > ? AND schedule_id IS NOT NULL ORDER BY work_date LIMIT 1",
+                "SELECT c.schedule_id::text FROM roster_cells c JOIN roster_member_accounts ma ON ma.roster_id = c.roster_id AND ma.member_id = c.member_id"
+                        + " WHERE c.roster_id = ?::uuid AND ma.user_id = ? AND c.retired_at IS NULL"
+                        + " AND c.work_date > ? AND c.schedule_id IS NOT NULL ORDER BY c.work_date LIMIT 1",
                 String.class,
                 CAFE,
                 MINJI,
@@ -329,7 +331,7 @@ class RosterCellsMigratedWorldE2ETest {
 
     private List<String> cells(String table, String roster, String condition) {
         return jdbc.queryForList(
-                "SELECT c.user_id || ' ' || c.work_date || ' ' || st.rule_id || ' ' || COALESCE(rp.rule_id, '-') || ' '"
+                "SELECT c.member_id || ' ' || c.work_date || ' ' || st.rule_id || ' ' || COALESCE(rp.rule_id, '-') || ' '"
                         + " || c.origin FROM " + table + " c JOIN shift_types st ON st.id = c.shift_type_id"
                         + " LEFT JOIN roster_positions rp ON rp.id = c.position_id WHERE c.roster_id = ?::uuid"
                         + condition
@@ -341,7 +343,7 @@ class RosterCellsMigratedWorldE2ETest {
     /** 다듬기 칸 중 지금 근무할 멤버의 것 — 빈 칸 채우기가 되돌리기용으로 적어 두는 칸. */
     private int workingDraftCells(String roster, List<String> draft) {
         List<String> working = jdbc.queryForList(
-                "SELECT user_id::text FROM roster_members WHERE roster_id = ?::uuid AND removed_at IS NULL",
+                "SELECT member_id::text FROM roster_members WHERE roster_id = ?::uuid AND removed_at IS NULL",
                 String.class,
                 roster);
         return (int) draft.stream()
@@ -378,27 +380,29 @@ class RosterCellsMigratedWorldE2ETest {
                 run);
         jdbc.update(
                 """
-                INSERT INTO roster_candidate_cells (candidate_id, sort_order, user_id, work_date, shift_type_id, position_id)
-                SELECT ?, (ROW_NUMBER() OVER (ORDER BY c.work_date, c.user_id, c.shift_type_id))::int - 1, c.user_id,
+                INSERT INTO roster_candidate_cells (candidate_id, sort_order, member_id, work_date, shift_type_id, position_id)
+                SELECT ?, (ROW_NUMBER() OVER (ORDER BY c.work_date, c.member_id, c.shift_type_id))::int - 1, c.member_id,
                        c.work_date, c.shift_type_id, c.position_id
                   FROM roster_draft_cells c
-                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.user_id = c.user_id AND m.removed_at IS NULL
+                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.member_id = c.member_id AND m.removed_at IS NULL
                  WHERE c.roster_id = ?::uuid
                 """,
                 candidate,
                 roster);
         jdbc.update(
                 """
-                INSERT INTO roster_candidate_cells (candidate_id, sort_order, user_id, work_date, shift_type_id, position_id)
-                SELECT ?, (SELECT COUNT(*) FROM roster_candidate_cells WHERE candidate_id = ?)::int, ?, ?, st.id, rp.id
+                INSERT INTO roster_candidate_cells (candidate_id, sort_order, member_id, work_date, shift_type_id, position_id)
+                SELECT ?, (SELECT COUNT(*) FROM roster_candidate_cells WHERE candidate_id = ?)::int, ma.member_id, ?, st.id,
+                       rp.id
                   FROM shift_types st JOIN roster_positions rp ON rp.roster_id = st.roster_id AND rp.rule_id = ?
+                  JOIN roster_member_accounts ma ON ma.roster_id = st.roster_id AND ma.user_id = ?
                  WHERE st.roster_id = ?::uuid AND st.rule_id = ?
                 """,
                 candidate,
                 candidate,
-                user,
                 date,
                 position,
+                user,
                 roster,
                 shift);
         return candidate.toString();

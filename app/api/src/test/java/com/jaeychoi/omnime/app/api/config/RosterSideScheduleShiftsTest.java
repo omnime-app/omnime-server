@@ -231,7 +231,15 @@ class RosterSideScheduleShiftsTest {
     private UUID scheduleOf(UUID userId, String shiftId) {
         int revision = rosters.find(roster.id()).orElseThrow().publishedRevision();
         return rosters.locked(roster.id(), locked -> locked.linkedCells(revision).stream()
-                        .filter(linked -> linked.cell().key().equals(new CellKey(userId, DEC_12, shiftId)))
+                        .filter(linked -> linked.cell()
+                                .key()
+                                .equals(new CellKey(
+                                        rosters.snapshot(roster.id())
+                                                .flatMap(snapshot -> snapshot.memberOf(userId))
+                                                .orElseThrow()
+                                                .memberId(),
+                                        DEC_12,
+                                        shiftId)))
                         .map(LinkedCell::scheduleId)
                         .findFirst()
                         .orElseThrow())

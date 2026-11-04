@@ -20,6 +20,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPeople;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterResponse;
 import com.jaeychoi.omnime.app.api.controller.spec.RosterSolveApiSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
@@ -93,7 +94,7 @@ public class RosterSolveController implements RosterSolveApiSpec {
         UUID userId = AuthenticatedUserId.of(accessToken);
         ViewRosterSolve.CandidateView view = viewRosterSolve.candidate(userId, rosterId, candidateId);
         List<UUID> ids = view.members().stream()
-                .map(ViewRosterSolve.MemberSummary::userId)
+                .map(member -> view.accounts().userIdOf(member.memberId()))
                 .toList();
         Map<UUID, String> names = lookups.namesOf(ids);
         Map<UUID, String> photos = lookups.photosOf(ids);
@@ -129,9 +130,11 @@ public class RosterSolveController implements RosterSolveApiSpec {
 
     /** 게시 전 근무표는 모임장만 본다 — 이름을 가리지 않는다. */
     private RosterResponse ownerView(RosterSnapshot snapshot) {
-        List<UUID> ids = snapshot.members().stream().map(RosterMember::userId).toList();
+        List<UUID> ids =
+                snapshot.members().stream().map(RosterMember::accountId).toList();
         return RosterResponse.from(
-                snapshot, new RosterPeople(lookups.namesOf(ids), lookups.photosOf(ids), PeopleLens.NONE));
+                snapshot,
+                new RosterPeople(lookups.namesOf(ids), lookups.photosOf(ids), PeopleLens.NONE, snapshot.accounts()));
     }
 
     // ---- 요청 ----
@@ -230,7 +233,9 @@ public class RosterSolveController implements RosterSolveApiSpec {
                             : null,
                     ConflictBody.from(run.conflict()),
                     run.outcome() == SolveOutcome.SHORTAGE
-                            ? run.shortages().stream().map(ShortageBody::from).toList()
+                            ? run.shortages().stream()
+                                    .map(shortage -> ShortageBody.from(shortage, view.accounts()))
+                                    .toList()
                             : null,
                     run.feasible(),
                     run.failure());
@@ -312,14 +317,15 @@ public class RosterSolveController implements RosterSolveApiSpec {
             int available,
             List<UUID> unavailableUserIds) {
 
-        static ShortageBody from(SlotShortage shortage) {
+        /** @param accounts 사람(근무 멤버 번호)을 회원 번호로 옮기는 짝 */
+        static ShortageBody from(SlotShortage shortage, MemberAccounts accounts) {
             return new ShortageBody(
                     shortage.date(),
                     shortage.shiftId(),
                     shortage.positionId(),
                     shortage.needed(),
                     shortage.available(),
-                    shortage.unavailableUserIds());
+                    accounts.userIdsOf(shortage.unavailableMemberIds()));
         }
     }
 
@@ -346,14 +352,19 @@ public class RosterSolveController implements RosterSolveApiSpec {
             return new CandidateResponse(
                     CandidateSummary.from(view.candidate(), view.relax()),
                     view.kind(),
-                    view.candidate().cells().stream().map(CellBody::from).toList(),
-                    view.members().stream()
-                            .map(member -> MemberSummaryBody.from(member, names, photos, lens))
+                    view.candidate().cells().stream()
+                            .map(cell -> CellBody.from(cell, view.accounts()))
                             .toList(),
-                    view.differsFrom().stream().map(MemberDayBody::from).toList(),
+                    view.members().stream()
+                            .map(member -> MemberSummaryBody.from(member, view.accounts(), names, photos, lens))
+                            .toList(),
+                    view.differsFrom().stream()
+                            .map(day -> MemberDayBody.from(day, view.accounts()))
+                            .toList(),
                     view.kind() == SolveKind.FILL
                             ? view.changes().entrySet().stream()
-                                    .map(entry -> new ChangeBody(entry.getKey(), entry.getValue()))
+                                    .map(entry ->
+                                            new ChangeBody(view.accounts().userIdOf(entry.getKey()), entry.getValue()))
                                     .toList()
                             : null);
         }
@@ -361,8 +372,8 @@ public class RosterSolveController implements RosterSolveApiSpec {
 
     public record CellBody(UUID userId, LocalDate date, String shiftId, String positionId) {
 
-        static CellBody from(CandidateCell cell) {
-            return new CellBody(cell.userId(), cell.date(), cell.shiftId(), cell.positionId());
+        static CellBody from(CandidateCell cell, MemberAccounts accounts) {
+            return new CellBody(accounts.userIdOf(cell.memberId()), cell.date(), cell.shiftId(), cell.positionId());
         }
     }
 
@@ -389,14 +400,16 @@ public class RosterSolveController implements RosterSolveApiSpec {
 
         static MemberSummaryBody from(
                 ViewRosterSolve.MemberSummary member,
+                MemberAccounts accounts,
                 Map<UUID, String> names,
                 Map<UUID, String> photos,
                 PeopleLens lens) {
+            UUID userId = accounts.userIdOf(member.memberId());
             return new MemberSummaryBody(
-                    member.userId(),
-                    names.get(member.userId()),
-                    PeoplePhotos.urlOf(photos, member.userId()),
-                    lens.blocked(member.userId()),
+                    userId,
+                    names.get(userId),
+                    PeoplePhotos.urlOf(photos, userId),
+                    lens.blocked(userId),
                     member.workDays(),
                     member.requestsMet(),
                     member.requestsTotal(),
@@ -409,8 +422,8 @@ public class RosterSolveController implements RosterSolveApiSpec {
 
     public record MemberDayBody(UUID userId, LocalDate date) {
 
-        static MemberDayBody from(MemberDay day) {
-            return new MemberDayBody(day.userId(), day.date());
+        static MemberDayBody from(MemberDay day, MemberAccounts accounts) {
+            return new MemberDayBody(accounts.userIdOf(day.memberId()), day.date());
         }
     }
 

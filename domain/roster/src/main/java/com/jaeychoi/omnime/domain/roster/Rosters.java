@@ -40,11 +40,12 @@ public interface Rosters {
 
     /**
      * 같은 모임의 게시된 다른 근무표({@code rosterId} 빼고)에서 {@code from}~{@code to} 사이의 근무와 사람마다 덮인 날(근무표 경계).
-     * 지금 근무할 멤버(떠나지 않은)의 칸만 센다.
+     * 지금 근무할 멤버(떠나지 않은)의 칸만 센다. 사람은 회원 번호다 — 다른 근무표의 근무 멤버 번호는 이 근무표에서 뜻이 없다. 회원이 아닌
+     * 멤버의 칸은 들지 않는다. 쓰는 쪽이 {@link PublishedNeighbours.Accounts#forMembers}로 이 근무표의 멤버로 옮긴다.
      */
-    PublishedNeighbours neighbours(UUID teamId, UUID rosterId, LocalDate from, LocalDate to);
+    PublishedNeighbours.Accounts neighbours(UUID teamId, UUID rosterId, LocalDate from, LocalDate to);
 
-    /** 이 모임의 근무표 중 이 사람이 지금 근무할 멤버(떠나지 않은)인 것. 모임 상세 카드가 끝난 근무표를 스냅샷 없이 셀 때 쓴다. */
+    /** 이 모임의 근무표 중 이 회원이 지금 근무할 멤버(떠나지 않은)인 것. 모임 상세 카드가 끝난 근무표를 스냅샷 없이 셀 때 쓴다. */
     Set<UUID> rostersWithMember(UUID teamId, UUID userId);
 
     /** 근무표 행을 잠그고 한 트랜잭션에서 일한다. 근무표가 없으면(지웠으면) 비어 있다. */

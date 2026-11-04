@@ -97,8 +97,8 @@ class RosterSolveTest {
                         .id())
                 .stream()
                 .filter(candidate -> candidate.cells().stream()
-                        .noneMatch(cell ->
-                                cell.userId().equals(minji) && cell.date().equals(RosterWorld.DEC_1)))
+                        .noneMatch(cell -> world.isAccount(cell.memberId(), minji)
+                                && cell.date().equals(RosterWorld.DEC_1)))
                 .findFirst()
                 .orElseThrow();
 
@@ -133,7 +133,7 @@ class RosterSolveTest {
                 .filteredOn(cell -> cell.date().equals(RosterWorld.DEC_1))
                 .singleElement()
                 .satisfies(cell -> {
-                    assertThat(cell.userId()).isEqualTo(minji);
+                    assertThat(world.accountOf(cell.memberId())).isEqualTo(minji);
                     assertThat(cell.origin()).isEqualTo(AssignmentOrigin.MANUAL);
                 });
     }

@@ -177,8 +177,10 @@ public class AskRosterMember {
                         return new Outcome(current, false);
                     }
                     if (answer == AskStatus.ACCEPTED) {
-                        assign(locked, snapshot, current, now);
-                        requests.withdrawDay(roster.id(), userId, current.date(), RequestKind.UNAVAILABLE, now);
+                        UUID memberId =
+                                activeMember(snapshot, userId).orElseThrow().memberId();
+                        assign(locked, snapshot, memberId, current, now);
+                        requests.withdrawDay(roster.id(), memberId, current.date(), RequestKind.UNAVAILABLE, now);
                         if (roster.status() == RosterStatus.CHOOSING) {
                             // 대안 고르기의 "다시 묻기" — 응답이 오면 다시 계산한다(화면 4-1 ②). 같은 트랜잭션에 싣는다.
                             solve.autoSolve(locked.snapshot(), RunTrigger.ASK_ACCEPTED, null, now);
@@ -207,16 +209,20 @@ public class AskRosterMember {
     /** @param answered 이번에 답했다 — 거짓이면 이미 답했거나 닫혔다(닫은 것은 남긴다) */
     private record Outcome(RosterAsk ask, boolean answered) {}
 
-    /** 그 사람의 그날 칸 중 같은 근무를 이 칸으로 바꾼다 — 그날 다른 근무는 그대로. */
-    private static void assign(LockedRoster locked, RosterSnapshot snapshot, RosterAsk ask, Instant now) {
+    /**
+     * 그 사람의 그날 칸 중 같은 근무를 이 칸으로 바꾼다 — 그날 다른 근무는 그대로. 물어보기는 회원에게 가고(roster_asks.user_id), 칸은 그
+     * 회원의 근무 멤버 번호로 들어간다.
+     */
+    private static void assign(
+            LockedRoster locked, RosterSnapshot snapshot, UUID memberId, RosterAsk ask, Instant now) {
         Roster roster = snapshot.roster();
         List<RosterAssignment> day = new ArrayList<>(snapshot.assignments().stream()
-                .filter(cell -> cell.userId().equals(ask.userId())
+                .filter(cell -> cell.memberId().equals(memberId)
                         && cell.date().equals(ask.date())
                         && !cell.shiftId().equals(ask.shiftId()))
                 .toList());
-        day.add(RosterAssignment.manual(ask.userId(), ask.date(), ask.shiftId(), ask.positionId()));
-        locked.replaceDays(roster.draftRevision(), List.of(new MemberDay(ask.userId(), ask.date())), day, now);
+        day.add(RosterAssignment.manual(memberId, ask.date(), ask.shiftId(), ask.positionId()));
+        locked.replaceDays(roster.draftRevision(), List.of(new MemberDay(memberId, ask.date())), day, now);
     }
 
     private RosterAsk mine(UUID userId, UUID askId) {
@@ -228,10 +234,9 @@ public class AskRosterMember {
         return ask;
     }
 
+    /** 이 회원의 지금 근무할 멤버 줄. */
     private static Optional<RosterMember> activeMember(RosterSnapshot snapshot, UUID userId) {
-        return snapshot.members().stream()
-                .filter(member -> member.userId().equals(userId) && !member.left())
-                .findFirst();
+        return snapshot.memberOf(userId).filter(member -> !member.left());
     }
 
     private static Roster requireEditing(Roster roster) {

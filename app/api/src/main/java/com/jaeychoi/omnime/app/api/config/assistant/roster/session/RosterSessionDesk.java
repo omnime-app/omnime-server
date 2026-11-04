@@ -1054,7 +1054,7 @@ public final class RosterSessionDesk {
                 .flatMap(summary -> rosters.snapshot(summary.roster().id()))
                 .ifPresent(snapshot -> snapshot.members().stream()
                         .filter(member -> !member.left())
-                        .forEach(member -> found.put(member.userId(), member.positionIds())));
+                        .forEach(member -> found.put(member.accountId(), member.positionIds())));
         return found;
     }
 

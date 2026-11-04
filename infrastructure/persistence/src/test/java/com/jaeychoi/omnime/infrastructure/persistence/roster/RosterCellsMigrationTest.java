@@ -83,7 +83,7 @@ class RosterCellsMigrationTest {
 
     /** 새 칸 한 줄 — 같은 모양. */
     private static String newCell(String table, String schedule) {
-        return "SELECT c.roster_id::text AS roster, c.user_id::text AS user_id, c.work_date::text AS day, st.rule_id AS shift,"
+        return "SELECT c.roster_id::text AS roster, c.member_id::text AS user_id, c.work_date::text AS day, st.rule_id AS shift,"
                 + " rp.rule_id AS position, c.origin, c.waived, c.forced, " + schedule + " AS schedule,"
                 + " c.swap_id::text AS swap FROM " + table + " c JOIN shift_types st ON st.id = c.shift_type_id"
                 + " LEFT JOIN roster_positions rp ON rp.id = c.position_id";
@@ -263,7 +263,7 @@ class RosterCellsMigrationTest {
                         SELECT COUNT(*) FROM roster_cells c
                          WHERE c.retired_at IS NULL AND c.roster_id = ?::uuid AND c.work_date = (
                                SELECT work_date FROM roster_cells WHERE schedule_id = '5c000000-0000-4000-8000-000000000502')
-                           AND c.schedule_id IS NULL AND c.user_id = 'a1000000-0000-4000-8000-000000000001'
+                           AND c.schedule_id IS NULL AND c.member_id = 'a1000000-0000-4000-8000-000000000001'
                         """,
                         Long.class,
                         CAFE))
@@ -296,13 +296,13 @@ class RosterCellsMigrationTest {
         String keys =
                 " JOIN shift_types st ON st.id = c.shift_type_id LEFT JOIN roster_positions rp ON rp.id = c.position_id";
         assertThat(jdbc.queryForList(
-                        "SELECT c.candidate_id::text AS candidate, c.sort_order::int AS n, c.user_id::text AS user_id,"
+                        "SELECT c.candidate_id::text AS candidate, c.sort_order::int AS n, c.member_id::text AS user_id,"
                                 + " c.work_date::text AS day, st.rule_id AS shift, rp.rule_id AS position FROM roster_candidate_cells c"
                                 + keys + " ORDER BY 1, 2"))
                 .isEqualTo(candidateCellsBefore)
                 .isNotEmpty();
         assertThat(jdbc.queryForList(
-                        "SELECT c.candidate_id::text AS candidate, c.sort_order::int AS n, c.user_id::text AS user_id,"
+                        "SELECT c.candidate_id::text AS candidate, c.sort_order::int AS n, c.member_id::text AS user_id,"
                                 + " c.work_date::text AS day, st.rule_id AS shift, rp.rule_id AS position, c.origin, c.waived, c.forced"
                                 + " FROM roster_draft_undo_cells c" + keys + " ORDER BY 1, 2"))
                 .isEqualTo(undoCellsBefore)
@@ -310,7 +310,7 @@ class RosterCellsMigrationTest {
         assertThat(jdbc.queryForList(
                         "SELECT c.run_id::text AS run, c.sort_order::int AS n, c.work_date::text AS day, st.rule_id AS shift,"
                                 + " rp.rule_id AS position, c.needed, c.available,"
-                                + " (SELECT string_agg(u.user_id::text, ',' ORDER BY u.sort_order) FROM roster_solve_shortage_users u"
+                                + " (SELECT string_agg(u.member_id::text, ',' ORDER BY u.sort_order) FROM roster_solve_shortage_users u"
                                 + " WHERE u.run_id = c.run_id AND u.shortage_order = c.sort_order) AS people"
                                 + " FROM roster_solve_shortages c" + keys + " ORDER BY 1, 2"))
                 .isEqualTo(shortagesBefore)
@@ -348,7 +348,7 @@ class RosterCellsMigrationTest {
                         .orElseThrow()
                         .shortages())
                 .extracting(shortage -> shortage.shiftId() + "/" + shortage.positionId() + "/"
-                        + shortage.unavailableUserIds().size())
+                        + shortage.unavailableMemberIds().size())
                 .containsExactly("close/cashier/2", "night/null/0");
     }
 
@@ -395,8 +395,8 @@ class RosterCellsMigrationTest {
         assertThat(jdbc.queryForList("SELECT id::text FROM roster_request_days ORDER BY id", String.class))
                 .isEqualTo(kept);
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO roster_request_days (id, roster_id, user_id, work_date, kind, created_at)"
-                                + " SELECT gen_random_uuid(), roster_id, user_id, work_date, 'OFF_WISH', now() FROM roster_request_days"
+                        "INSERT INTO roster_request_days (id, roster_id, member_id, work_date, kind, created_at)"
+                                + " SELECT gen_random_uuid(), roster_id, member_id, work_date, 'OFF_WISH', now() FROM roster_request_days"
                                 + " WHERE id = '4d000000-0000-4000-8000-000000000002'"))
                 .as("사람 × 날 하나")
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -522,10 +522,11 @@ class RosterCellsMigrationTest {
     private static String oldFingerprint(List<RosterAssignment> cells) {
         String text = cells.stream()
                 .sorted(Comparator.comparing(RosterAssignment::date)
-                        .thenComparing(RosterAssignment::userId)
+                        .thenComparing(RosterAssignment::memberId)
                         .thenComparing(RosterAssignment::shiftId))
-                .map(cell -> "" + cell.userId() + cell.date() + cell.shiftId() + Objects.toString(cell.positionId(), "")
-                        + cell.origin() + cell.waived() + cell.forced() + "\n")
+                .map(cell ->
+                        "" + cell.memberId() + cell.date() + cell.shiftId() + Objects.toString(cell.positionId(), "")
+                                + cell.origin() + cell.waived() + cell.forced() + "\n")
                 .collect(Collectors.joining());
         try {
             return HexFormat.of()

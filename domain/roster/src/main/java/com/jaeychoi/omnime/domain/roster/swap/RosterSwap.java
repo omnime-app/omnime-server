@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.check.CellChange;
 import com.jaeychoi.omnime.support.common.UuidV7;
 
@@ -15,6 +17,9 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  *
  * <p><b>만들 때의 규칙을 제 줄에 적어 둔다</b>(W2) — 모임장 승인 여부({@link #ownerApproval})와 마감({@link #deadline}). 근무 규칙의 "근무
  * 바꾸기" 묶음을 고쳐도 열린 요청은 그대로다.
+ *
+ * <p>사람(요청한 사람·상대·결정한 모임장)은 회원 번호다 — 알림·차단·보는 범위가 모두 회원의 일이다. 걸린 칸({@link SwapCell})만 근무표의
+ * 칸처럼 근무 멤버 번호다.
  *
  * @param targetId 맞교환·넘기기의 상대. 대신할 사람 찾기는 맡은 사람이 생기기 전까지 비어 있다
  * @param message 하고 싶은 말. 없으면 비어 있다. 저장할 때 잠근다
@@ -135,6 +140,14 @@ public record RosterSwap(
         return userId.equals(targetId) ? Optional.of(requesterId) : Optional.empty();
     }
 
+    /**
+     * 걸린 칸의 주인(회원 번호) — 요청한 사람의 칸(FROM)이면 요청한 사람, 상대의 칸(TO)이면 상대. 칸은 근무 멤버 번호로 들지만 응답·알림은 이
+     * 회원 번호로 사람을 가리킨다. 요청한 사람이 파기됐으면 비어 있다(그 칸도 함께 지워졌다).
+     */
+    public UUID ownerOf(SwapCell cell) {
+        return cell.side() == SwapCell.Side.FROM ? requesterId : targetId;
+    }
+
     public SwapCell fromCell() {
         return cells.stream()
                 .filter(cell -> cell.side() == SwapCell.Side.FROM)
@@ -148,29 +161,41 @@ public record RosterSwap(
 
     /**
      * 게시된 칸에 얹을 바꿈 — 맞교환은 두 칸을 서로, 넘기기·대신할 사람 찾기는 내 칸을 상대에게({@link #changeOf}). 대신할 사람 찾기는 맡은 사람이
-     * 생긴 뒤에만 있다.
+     * 생긴 뒤에만 있다. 요청의 두 사람은 회원 번호라 칸에 넣을 근무 멤버 번호는 {@code roster}의 멤버 줄로 찾는다.
+     *
+     * @param roster 이 요청의 근무표(멤버 줄이 든 것)
+     * @throws IllegalStateException 맡은 사람이 없거나 두 사람 중 하나가 그 근무표의 멤버가 아니다 — 부르는 쪽이 먼저 막는다
      */
-    public CellChange change() {
+    public CellChange change(RosterSnapshot roster) {
         if (targetId == null) {
             throw new IllegalStateException("roster swap " + id + " has no counterpart yet");
         }
-        return changeOf(requesterId, targetId, fromCell(), toCell().orElse(null));
+        return changeOf(memberOf(roster, requesterId), memberOf(roster, targetId), fromCell(), toCell().orElse(null));
+    }
+
+    private UUID memberOf(RosterSnapshot roster, UUID userId) {
+        return roster.memberOf(userId)
+                .map(RosterMember::memberId)
+                .orElseThrow(
+                        () -> new IllegalStateException("roster swap " + id + " names someone outside the roster"));
     }
 
     /**
      * 요청한 사람의 칸 {@code from}을 상대에게, 맞교환이면 상대의 칸 {@code to}를 요청한 사람에게 — 칸의 근무와 포지션이 함께 옮겨 간다(Q5).
-     * 들어오는 칸은 직접 고친 칸(MANUAL)이다.
+     * 들어오는 칸은 직접 고친 칸(MANUAL)이다. 사람은 근무 멤버 번호다.
      *
+     * @param requesterMemberId 요청한 사람의 근무 멤버 번호
+     * @param targetMemberId 상대의 근무 멤버 번호
      * @param to 넘기기면 비어 있다
      */
-    public static CellChange changeOf(UUID requesterId, UUID targetId, SwapCell from, SwapCell to) {
+    public static CellChange changeOf(UUID requesterMemberId, UUID targetMemberId, SwapCell from, SwapCell to) {
         List<RosterAssignment> removed = new ArrayList<>();
         List<RosterAssignment> added = new ArrayList<>();
-        removed.add(RosterAssignment.manual(from.userId(), from.date(), from.shiftId(), from.positionId()));
-        added.add(RosterAssignment.manual(targetId, from.date(), from.shiftId(), from.positionId()));
+        removed.add(RosterAssignment.manual(from.memberId(), from.date(), from.shiftId(), from.positionId()));
+        added.add(RosterAssignment.manual(targetMemberId, from.date(), from.shiftId(), from.positionId()));
         if (to != null) {
-            removed.add(RosterAssignment.manual(to.userId(), to.date(), to.shiftId(), to.positionId()));
-            added.add(RosterAssignment.manual(requesterId, to.date(), to.shiftId(), to.positionId()));
+            removed.add(RosterAssignment.manual(to.memberId(), to.date(), to.shiftId(), to.positionId()));
+            added.add(RosterAssignment.manual(requesterMemberId, to.date(), to.shiftId(), to.positionId()));
         }
         return new CellChange(removed, added);
     }

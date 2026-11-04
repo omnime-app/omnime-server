@@ -24,7 +24,7 @@ import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.manage.UpdateRoster;
-import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
+import com.jaeychoi.omnime.domain.roster.request.RequestStatus;
 import com.jaeychoi.omnime.domain.roster.request.ViewRosterRequests;
 import com.jaeychoi.omnime.support.common.DomainException;
 
@@ -112,9 +112,10 @@ public final class ProposeRosterDeadlineTool implements AgentTool, ActionHandler
                 .put("earlier", earlier);
         if (earlier && roster.status() == RosterStatus.REQUESTING) {
             try {
-                long notSent = requests.status(context.principal().userId(), roster.id()).members().stream()
+                RequestStatus status = requests.status(context.principal().userId(), roster.id());
+                long notSent = status.members().stream()
                         .filter(request -> !request.submitted())
-                        .map(MemberRequest::userId)
+                        .map(status::accountOf)
                         .filter(userId -> !userId.equals(context.principal().userId()))
                         .count();
                 shown.put("notSent", notSent);

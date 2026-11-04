@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.RosterMember;
@@ -27,14 +28,14 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
 
     static PublishedShifts of(RosterSnapshot published) {
         Map<UUID, RosterMember> rows =
-                published.members().stream().collect(Collectors.toMap(RosterMember::userId, Function.identity()));
+                published.members().stream().collect(Collectors.toMap(RosterMember::memberId, Function.identity()));
         Roster roster = published.roster();
         return new PublishedShifts(
                 roster,
                 published.members(),
                 published.assignments().stream()
                         .filter(cell -> {
-                            RosterMember row = rows.get(cell.userId());
+                            RosterMember row = rows.get(cell.memberId());
                             return row != null
                                     && (!row.left()
                                             || cell.date()
@@ -65,22 +66,40 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
                                         && cell.shiftId().equals(shift.id()))
                                 .sorted(Comparator.comparing(
                                                 (RosterAssignment cell) -> String.valueOf(cell.positionId()))
-                                        .thenComparing(RosterAssignment::userId))
+                                        .thenComparing(cell -> accountOf(cell.memberId())))
                                 .toList()))
                 .filter(shift -> shift.headcount() > 0)
                 .toList();
-        return new TodayShifts(date, shifts);
+        return new TodayShifts(date, shifts, MemberAccounts.of(members));
     }
 
-    List<RosterAssignment> of(UUID userId) {
+    /** 이 회원의 근무 멤버 번호. 이 근무표의 멤버가 아니면 비어 있다. */
+    Optional<UUID> memberOf(UUID userId) {
+        return members.stream()
+                .filter(member -> member.isAccount(userId))
+                .map(RosterMember::memberId)
+                .findFirst();
+    }
+
+    /** 근무 멤버 번호의 회원 번호 — 같은 칸 안의 사람 차례를 회원 번호로 맞춘다. */
+    private UUID accountOf(UUID memberId) {
+        return members.stream()
+                .filter(member -> member.memberId().equals(memberId))
+                .map(RosterMember::accountId)
+                .findFirst()
+                .orElse(memberId);
+    }
+
+    /** 이 사람(근무 멤버 번호)의 칸. */
+    List<RosterAssignment> of(UUID memberId) {
         return cells.stream()
-                .filter(cell -> cell.userId().equals(userId))
+                .filter(cell -> cell.memberId().equals(memberId))
                 .sorted(Comparator.comparing(RosterAssignment::date).thenComparing(this::startOf))
                 .toList();
     }
 
-    Optional<NextShift> nextOf(UUID userId, Instant now) {
-        return of(userId).stream()
+    Optional<NextShift> nextOf(UUID memberId, Instant now) {
+        return of(memberId).stream()
                 .map(cell -> {
                     ShiftType shift = roster.rules().shift(cell.shiftId());
                     OffsetDateTime start =
@@ -93,20 +112,21 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
                 .min(Comparator.comparing((NextShift next) -> next.startAt().toInstant()));
     }
 
-    int workDaysOf(UUID userId) {
-        return (int) of(userId).stream().map(RosterAssignment::date).distinct().count();
+    int workDaysOf(UUID memberId) {
+        return (int)
+                of(memberId).stream().map(RosterAssignment::date).distinct().count();
     }
 
-    int weekendDaysOf(UUID userId) {
-        return (int) of(userId).stream()
+    int weekendDaysOf(UUID memberId) {
+        return (int) of(memberId).stream()
                 .map(RosterAssignment::date)
                 .filter(PublishedShifts::weekend)
                 .distinct()
                 .count();
     }
 
-    MyRosterSummary summaryOf(UUID userId) {
-        List<RosterAssignment> mine = of(userId);
+    MyRosterSummary summaryOf(UUID memberId) {
+        List<RosterAssignment> mine = of(memberId);
         int worked = mine.stream()
                 .mapToInt(cell -> roster.rules().shift(cell.shiftId()).workedMinutes())
                 .sum();
@@ -118,20 +138,21 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
         double average = working.isEmpty()
                 ? 0
                 : working.stream()
-                        .mapToInt(member -> weekendDaysOf(member.userId()))
+                        .mapToInt(member -> weekendDaysOf(member.memberId()))
                         .average()
                         .orElse(0);
         return new MyRosterSummary(
                 roster,
                 mine,
-                workDaysOf(userId),
+                workDaysOf(memberId),
                 worked,
-                weekendDaysOf(userId),
+                weekendDaysOf(memberId),
                 Math.round(average * 10) / 10.0,
                 nights,
                 0,
                 0,
-                List.of());
+                List.of(),
+                MemberAccounts.of(members));
     }
 
     private java.time.LocalTime startOf(RosterAssignment cell) {

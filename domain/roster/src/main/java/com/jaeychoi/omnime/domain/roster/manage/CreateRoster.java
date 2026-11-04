@@ -82,7 +82,7 @@ public class CreateRoster {
                 input.members().stream().map(MemberInput::userId).toList());
         inputs.requireWithinLimits(input.members().size());
         List<RosterMember> members = input.members().stream()
-                .map(member -> inputs.member(team, member, MemberJoin.START))
+                .map(member -> inputs.member(team, member, MemberJoin.START, null))
                 .toList();
         List<DayDemand> dayDemands = inputs.dayDemands(input.dayDemands());
         return new RosterSnapshot(roster, members, dayDemands, List.of());

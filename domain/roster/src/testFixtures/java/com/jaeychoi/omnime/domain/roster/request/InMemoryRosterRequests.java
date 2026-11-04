@@ -20,8 +20,8 @@ public class InMemoryRosterRequests implements RosterRequests {
     private final Set<String> reminded = new HashSet<>();
 
     @Override
-    public synchronized Optional<MemberRequest> find(UUID rosterId, UUID userId) {
-        return Optional.ofNullable(requests.getOrDefault(rosterId, Map.of()).get(userId));
+    public synchronized Optional<MemberRequest> find(UUID rosterId, UUID memberId) {
+        return Optional.ofNullable(requests.getOrDefault(rosterId, Map.of()).get(memberId));
     }
 
     @Override
@@ -31,12 +31,12 @@ public class InMemoryRosterRequests implements RosterRequests {
 
     @Override
     public synchronized void replace(UUID rosterId, MemberRequest request, Instant now) {
-        requests.computeIfAbsent(rosterId, any -> new HashMap<>()).put(request.userId(), request);
+        requests.computeIfAbsent(rosterId, any -> new HashMap<>()).put(request.memberId(), request);
     }
 
     @Override
-    public synchronized void withdrawDay(UUID rosterId, UUID userId, LocalDate date, RequestKind kind, Instant now) {
-        MemberRequest request = requests.getOrDefault(rosterId, Map.of()).get(userId);
+    public synchronized void withdrawDay(UUID rosterId, UUID memberId, LocalDate date, RequestKind kind, Instant now) {
+        MemberRequest request = requests.getOrDefault(rosterId, Map.of()).get(memberId);
         if (request == null) {
             return;
         }
@@ -44,9 +44,9 @@ public class InMemoryRosterRequests implements RosterRequests {
         days.removeIf(day -> day.date().equals(date) && day.kind() == kind);
         requests.get(rosterId)
                 .put(
-                        userId,
+                        memberId,
                         new MemberRequest(
-                                userId, days, request.desiredShiftCount(), request.note(), request.submittedAt()));
+                                memberId, days, request.desiredShiftCount(), request.note(), request.submittedAt()));
     }
 
     @Override

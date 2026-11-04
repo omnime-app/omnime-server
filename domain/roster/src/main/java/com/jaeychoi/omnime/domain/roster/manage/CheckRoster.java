@@ -54,9 +54,9 @@ public class CheckRoster {
         return rulesOf(snapshot).check();
     }
 
-    /** 한 사람의 합계(신청 반영 포함) — 이미 읽은 근무표로. 내 근무 요약은 게시된 revision을 준다. */
-    public MemberTally tallyOf(RosterSnapshot snapshot, UUID userId) {
-        return rulesOf(snapshot).tallyOf(userId);
+    /** 한 사람(근무 멤버 번호)의 합계(신청 반영 포함) — 이미 읽은 근무표로. 내 근무 요약은 게시된 revision을 준다. */
+    public MemberTally tallyOf(RosterSnapshot snapshot, UUID memberId) {
+        return rulesOf(snapshot).tallyOf(memberId);
     }
 
     /** 근무표에 들어온 신청 — 지금 근무할 멤버의 것만. 칠하기가 "안 돼요"를 막을 때 쓴다. */
@@ -64,7 +64,7 @@ public class CheckRoster {
         SubmittedRequests all = requests.all(snapshot.roster().id());
         return SubmittedRequests.of(snapshot.members().stream()
                 .filter(member -> !member.left())
-                .flatMap(member -> all.of(member.userId()).stream())
+                .flatMap(member -> all.of(member.memberId()).stream())
                 .toList());
     }
 
@@ -101,7 +101,8 @@ public class CheckRoster {
         return RosterSheet.of(
                 snapshot,
                 holidays.between(roster.startDate(), roster.endDate()),
-                rosters.neighbours(roster.teamId(), roster.id(), window[0], window[1]),
+                rosters.neighbours(roster.teamId(), roster.id(), window[0], window[1])
+                        .forMembers(snapshot.members()),
                 requestsOf(snapshot));
     }
 }

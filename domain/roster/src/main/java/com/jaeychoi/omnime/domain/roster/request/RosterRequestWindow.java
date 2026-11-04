@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException.Reason;
@@ -214,20 +215,25 @@ public class RosterRequestWindow {
         return roster;
     }
 
-    /** 지금 근무할 멤버(떠나지 않은), 모임장 빼고. */
+    /** 지금 근무할 멤버(떠나지 않은), 모임장 빼고 — 알림을 받을 회원 번호. */
     private static List<UUID> workingMembers(RosterSnapshot snapshot, UUID ownerId) {
-        return snapshot.members().stream()
-                .filter(member -> !member.left())
-                .map(RosterMember::userId)
-                .filter(userId -> !userId.equals(ownerId))
+        return working(snapshot, ownerId).map(RosterMember::accountId).toList();
+    }
+
+    /** 지금 근무할 멤버 중 신청을 보내지 않은 사람(모임장 빼고) — 알림을 받을 회원 번호. 신청은 근무 멤버 번호로 찾는다. */
+    private List<UUID> notSubmitted(RosterSnapshot snapshot, UUID ownerId) {
+        SubmittedRequests received = requests.all(snapshot.roster().id());
+        return working(snapshot, ownerId)
+                .filter(member -> received.of(member.memberId())
+                        .map(request -> !request.submitted())
+                        .orElse(true))
+                .map(RosterMember::accountId)
                 .toList();
     }
 
-    private List<UUID> notSubmitted(RosterSnapshot snapshot, UUID ownerId) {
-        SubmittedRequests received = requests.all(snapshot.roster().id());
-        return workingMembers(snapshot, ownerId).stream()
-                .filter(userId ->
-                        received.of(userId).map(request -> !request.submitted()).orElse(true))
-                .toList();
+    private static Stream<RosterMember> working(RosterSnapshot snapshot, UUID ownerId) {
+        return snapshot.members().stream()
+                .filter(member -> !member.left())
+                .filter(member -> !member.isAccount(ownerId));
     }
 }

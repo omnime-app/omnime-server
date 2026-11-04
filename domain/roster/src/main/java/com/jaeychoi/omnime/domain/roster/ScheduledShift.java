@@ -11,7 +11,8 @@ import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
  *
  * @param rosterTitle 근무표 이름(풀어 둔 글)
  * @param position 포지션 없는 근무 규칙이면 비어 있다
- * @param userId 그 근무를 하는 사람(칸의 주인)
+ * @param memberId 그 근무를 하는 사람(칸의 주인)의 근무 멤버 번호
+ * @param userId 그 사람의 회원 번호 — 일정의 주인
  * @param date 근무 날
  */
 public record ScheduledShift(
@@ -21,11 +22,12 @@ public record ScheduledShift(
         String rosterTitle,
         ShiftType shift,
         Position position,
+        UUID memberId,
         UUID userId,
         LocalDate date) {
 
     /** 게시된 칸의 열쇠 — 그 칸에 걸린 근무 바꾸기를 찾는다. */
     public CellKey cell() {
-        return new CellKey(userId, date, shift.id());
+        return new CellKey(memberId, date, shift.id());
     }
 }

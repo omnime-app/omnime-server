@@ -90,8 +90,9 @@ class RosterCellEditTest {
         assertThat(publishedCell(roster, junho, DEC_13)).as("다듬던 칸은 게시되지 않는다").isEmpty();
         assertThat(world.rosters.snapshot(roster.id()).orElseThrow().assignments())
                 .as("다듬던 칸은 초안에 그대로, 바꾼 칸도 초안에 얹힌다")
-                .anyMatch(cell -> cell.userId().equals(junho) && cell.date().equals(DEC_13))
-                .anyMatch(cell -> cell.userId().equals(minji)
+                .anyMatch(cell ->
+                        world.isAccount(cell.memberId(), junho) && cell.date().equals(DEC_13))
+                .anyMatch(cell -> world.isAccount(cell.memberId(), minji)
                         && cell.date().equals(DEC_12)
                         && cell.shiftId().equals(CLOSE));
         assertThat(world.announced).singleElement().satisfies(announcement -> {
@@ -114,8 +115,10 @@ class RosterCellEditTest {
         assertThat(applied.published()).isFalse();
         assertThat(world.rosters.find(roster.id()).orElseThrow().isPublished()).isFalse();
         assertThat(world.rosters.snapshot(roster.id()).orElseThrow().assignments())
-                .anyMatch(cell -> cell.userId().equals(junho) && cell.date().equals(DEC_12))
-                .noneMatch(cell -> cell.userId().equals(minji) && cell.date().equals(DEC_12));
+                .anyMatch(cell ->
+                        world.isAccount(cell.memberId(), junho) && cell.date().equals(DEC_12))
+                .noneMatch(cell ->
+                        world.isAccount(cell.memberId(), minji) && cell.date().equals(DEC_12));
         assertThat(world.announced).isEmpty();
     }
 
@@ -240,9 +243,13 @@ class RosterCellEditTest {
 
     // ---- 도움 ----
 
+    /** 이 시험의 근무표 — {@link #editing}이 정한다. */
+    private Roster current;
+
     private Roster editing() {
         Roster created = world.create.create(world.owner, world.teamId, december());
         Roster roster = world.seedEditing(created);
+        current = roster;
         world.assign.replaceDays(world.owner, roster.id(), cells());
         return roster;
     }
@@ -252,7 +259,7 @@ class RosterCellEditTest {
         world.requests.replace(
                 roster.id(),
                 new MemberRequest(
-                        sora,
+                        world.member(roster.id(), sora),
                         List.of(new RequestDay(DEC_12, RequestKind.UNAVAILABLE, null)),
                         null,
                         null,
@@ -309,7 +316,8 @@ class RosterCellEditTest {
 
     private Optional<RosterAssignment> publishedCell(Roster roster, UUID userId, LocalDate date) {
         return world.rosters.publishedSnapshot(roster.id()).orElseThrow().assignments().stream()
-                .filter(cell -> cell.userId().equals(userId) && cell.date().equals(date))
+                .filter(cell ->
+                        world.isAccount(cell.memberId(), userId) && cell.date().equals(date))
                 .findFirst();
     }
 
@@ -320,8 +328,14 @@ class RosterCellEditTest {
                 .orElseThrow();
     }
 
-    private static RosterAssignment cell(UUID userId, LocalDate date, String shiftId) {
-        return RosterAssignment.manual(userId, date, shiftId, BARISTA);
+    /** 칸은 근무 멤버 번호로 든다 — 시험의 근무표에서 그 회원의 번호로 옮긴다. 멤버가 아니면 회원 번호 그대로. */
+    private RosterAssignment cell(UUID userId, LocalDate date, String shiftId) {
+        UUID memberId = world.rosters
+                .snapshot(current.id())
+                .flatMap(snapshot -> snapshot.memberOf(userId))
+                .map(com.jaeychoi.omnime.domain.roster.RosterMember::memberId)
+                .orElse(userId); // 근무할 멤버가 아닌 사람 — 막히는지 본다
+        return RosterAssignment.manual(memberId, date, shiftId, BARISTA);
     }
 
     private static DayChange paint(UUID userId, LocalDate date, String shiftId, String positionId) {

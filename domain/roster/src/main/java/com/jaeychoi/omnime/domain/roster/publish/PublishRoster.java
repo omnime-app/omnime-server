@@ -103,14 +103,12 @@ public class PublishRoster {
         }
         ZoneId zone = roster.timezone() != null ? roster.timezone() : zoneOf(timezone);
         int revision = roster.draftRevision();
-        Set<UUID> rows = snapshot.members().stream().map(RosterMember::userId).collect(Collectors.toSet());
-        List<UUID> memberOrder = snapshot.members().stream()
-                .filter(member -> !member.left())
-                .map(RosterMember::userId)
-                .toList();
-        Set<UUID> members = Set.copyOf(memberOrder);
+        Map<UUID, UUID> accounts = accountsOf(snapshot);
+        List<RosterMember> memberOrder =
+                snapshot.members().stream().filter(member -> !member.left()).toList();
+        Set<UUID> members = memberOrder.stream().map(RosterMember::memberId).collect(Collectors.toSet());
         List<RosterAssignment> next = snapshot.assignments().stream()
-                .filter(cell -> rows.contains(cell.userId()))
+                .filter(cell -> accounts.containsKey(cell.memberId()))
                 .toList();
         RosterDiff diff = RosterDiff.between(previous, next);
         boolean reminders = roster.remindersChangedSincePublish();
@@ -130,16 +128,17 @@ public class PublishRoster {
             }
             // 이어진 일정이 살아 있어야 그대로 둔다 — 빠졌다 다시 들어온 멤버의 칸은 일정이 지워진 채 같은 id를 들고 있다. 앞으로 근무는
             // 근무표의 이름·장소·메모(미리 알림은 바뀌었을 때만)를 다시 싣는다.
-            ShiftEntry entry = ShiftEntry.of(roster, kept.cell(), zone);
+            ShiftEntry entry =
+                    ShiftEntry.of(roster, kept.cell(), accounts.get(kept.cell().memberId()), zone);
             boolean upcoming = entry.startAt().toInstant().isAfter(now);
             UUID scheduleId = kept.scheduleId();
             boolean alive = scheduleId != null
                     && (upcoming ? calendar.update(scheduleId, entry, reminders) : calendar.isAlive(scheduleId));
             if (alive) {
                 links.put(kept.cell().key(), scheduleId);
-            } else if (relink(roster, kept.cell(), zone, retired, reminders, now, links)) {
+            } else if (relink(roster, kept.cell(), accounts, zone, retired, reminders, now, links)) {
                 updated++;
-            } else if (create(roster, kept.cell(), zone, links)) {
+            } else if (create(roster, kept.cell(), accounts, zone, links)) {
                 created++;
             }
         }
@@ -148,13 +147,14 @@ public class PublishRoster {
                 continue;
             }
             UUID scheduleId = change.before().scheduleId();
-            ShiftEntry entry = ShiftEntry.of(roster, change.after(), zone);
+            ShiftEntry entry = ShiftEntry.of(
+                    roster, change.after(), accounts.get(change.after().memberId()), zone);
             if (scheduleId != null && calendar.update(scheduleId, entry, reminders)) {
                 links.put(change.after().key(), scheduleId);
                 updated++;
-            } else if (relink(roster, change.after(), zone, retired, reminders, now, links)) {
+            } else if (relink(roster, change.after(), accounts, zone, retired, reminders, now, links)) {
                 updated++;
-            } else if (create(roster, change.after(), zone, links)) {
+            } else if (create(roster, change.after(), accounts, zone, links)) {
                 created++;
             }
         }
@@ -162,9 +162,9 @@ public class PublishRoster {
             if (cell.date().isBefore(from)) {
                 continue;
             }
-            if (relink(roster, cell, zone, retired, reminders, now, links)) {
+            if (relink(roster, cell, accounts, zone, retired, reminders, now, links)) {
                 updated++;
-            } else if (create(roster, cell, zone, links)) {
+            } else if (create(roster, cell, accounts, zone, links)) {
                 created++;
             }
         }
@@ -172,8 +172,9 @@ public class PublishRoster {
             if (gone.scheduleId() == null || gone.cell().date().isBefore(from)) {
                 continue;
             }
-            boolean leftRoster = !members.contains(gone.cell().userId());
-            boolean started = !ShiftEntry.of(roster, gone.cell(), zone)
+            boolean leftRoster = !members.contains(gone.cell().memberId());
+            boolean started = !ShiftEntry.of(
+                            roster, gone.cell(), accounts.get(gone.cell().memberId()), zone)
                     .startAt()
                     .toInstant()
                     .isAfter(now);
@@ -187,7 +188,7 @@ public class PublishRoster {
 
         locked.publish(revision, zone, links, roster.details().reminderMinutesBefore(), now);
         Set<UUID> firstTime = locked.markMembersPublished(revision);
-        List<RosterNotice> notices = notices(diff, roster, firstTime, memberOrder, team, userId);
+        List<RosterNotice> notices = notices(diff, roster, firstTime, memberOrder, accounts, team, userId);
         if (!notices.isEmpty()) {
             events.announce(
                     new RosterAnnouncement(roster.id(), roster.teamId(), roster.title(), revision, userId, notices));
@@ -227,6 +228,7 @@ public class PublishRoster {
             }
         }
         ZoneId zone = roster.timezone();
+        Map<UUID, UUID> accounts = accountsOf(draft);
         List<LinkedCell> previous = locked.linkedCells(roster.publishedRevision());
         Set<CellKey> gone = change.removed().stream().map(RosterAssignment::key).collect(Collectors.toSet());
         Map<CellKey, UUID> links = new HashMap<>();
@@ -253,7 +255,7 @@ public class PublishRoster {
             if (swapId != null) {
                 marks.put(cell.key(), swapId);
             }
-            calendar.create(ShiftEntry.of(roster, cell, zone))
+            calendar.create(ShiftEntry.of(roster, cell, accounts.get(cell.memberId()), zone))
                     .ifPresent(scheduleId -> links.put(cell.key(), scheduleId));
         }
 
@@ -265,7 +267,7 @@ public class PublishRoster {
         List<RosterAssignment> draftCells = draftKept
                 ? List.of()
                 : next.stream()
-                        .filter(cell -> days.contains(new MemberDay(cell.userId(), cell.date())))
+                        .filter(cell -> days.contains(new MemberDay(cell.memberId(), cell.date())))
                         .toList();
         locked.republish(roster.draftRevision(), next, links, marks, draftKept ? List.of() : days, draftCells, now);
         return new AppliedChange(roster.draftRevision(), draftKept);
@@ -280,16 +282,22 @@ public class PublishRoster {
      * @throws RosterStateException 게시된 적이 없거나 지난날이다
      */
     public AppliedChange applyEdit(LockedRoster locked, CellChange change, RosterTeam team, UUID actor, Instant now) {
-        Roster roster = locked.snapshot().roster();
+        RosterSnapshot snapshot = locked.snapshot();
+        Roster roster = snapshot.roster();
+        Map<UUID, UUID> accounts = accountsOf(snapshot);
         List<LinkedCell> previous = locked.linkedCells(roster.publishedRevision());
         List<RosterAssignment> next =
                 change.applyTo(previous.stream().map(LinkedCell::cell).toList());
         AppliedChange applied = applyChange(locked, change, null, actor, now);
         Map<UUID, List<ShiftDayChange>> changes =
                 RosterDiff.between(previous, next).dayChanges(roster.rules());
-        List<RosterNotice> notices = change.users().stream()
-                .filter(user -> !user.equals(actor) && team.memberIds().contains(user) && changes.containsKey(user))
-                .map(user -> new RosterNotice(user, RosterNotice.Kind.CHANGED, 0, changes.get(user)))
+        List<RosterNotice> notices = change.members().stream()
+                .filter(changes::containsKey)
+                .filter(member -> accounts.containsKey(member))
+                .filter(member ->
+                        !accounts.get(member).equals(actor) && team.memberIds().contains(accounts.get(member)))
+                .map(member ->
+                        new RosterNotice(accounts.get(member), RosterNotice.Kind.CHANGED, 0, changes.get(member)))
                 .toList();
         if (!notices.isEmpty()) {
             events.announce(new RosterAnnouncement(
@@ -302,7 +310,7 @@ public class PublishRoster {
     private static Set<String> slotsOn(List<RosterAssignment> cells, MemberDay day) {
         return cells.stream()
                 .filter(cell ->
-                        cell.userId().equals(day.userId()) && cell.date().equals(day.date()))
+                        cell.memberId().equals(day.memberId()) && cell.date().equals(day.date()))
                 .map(PublishRoster::slotOf)
                 .collect(Collectors.toSet());
     }
@@ -318,20 +326,20 @@ public class PublishRoster {
             LockedRoster locked, RosterSnapshot snapshot, List<LinkedCell> previous, LocalDate from, Instant now) {
         Set<UUID> rows = snapshot.members().stream()
                 .filter(member -> !member.left())
-                .map(RosterMember::userId)
+                .map(RosterMember::memberId)
                 .collect(Collectors.toSet());
         Map<MemberDay, Set<String>> draft = new HashMap<>();
         snapshot.assignments().stream()
-                .filter(cell -> cell.date().isBefore(from) && rows.contains(cell.userId()))
-                .forEach(
-                        cell -> draft.computeIfAbsent(new MemberDay(cell.userId(), cell.date()), any -> new HashSet<>())
-                                .add(slotOf(cell)));
+                .filter(cell -> cell.date().isBefore(from) && rows.contains(cell.memberId()))
+                .forEach(cell -> draft.computeIfAbsent(
+                                new MemberDay(cell.memberId(), cell.date()), any -> new HashSet<>())
+                        .add(slotOf(cell)));
         Map<MemberDay, List<RosterAssignment>> published = new HashMap<>();
         previous.stream()
                 .map(LinkedCell::cell)
-                .filter(cell -> cell.date().isBefore(from) && rows.contains(cell.userId()))
+                .filter(cell -> cell.date().isBefore(from) && rows.contains(cell.memberId()))
                 .forEach(cell -> published
-                        .computeIfAbsent(new MemberDay(cell.userId(), cell.date()), any -> new ArrayList<>())
+                        .computeIfAbsent(new MemberDay(cell.memberId(), cell.date()), any -> new ArrayList<>())
                         .add(cell));
         Set<MemberDay> days = new HashSet<>(draft.keySet());
         days.addAll(published.keySet());
@@ -362,6 +370,7 @@ public class PublishRoster {
     private boolean relink(
             Roster roster,
             RosterAssignment cell,
+            Map<UUID, UUID> accounts,
             ZoneId zone,
             Map<CellKey, UUID> retired,
             boolean reminders,
@@ -371,7 +380,7 @@ public class PublishRoster {
         if (scheduleId == null || links.containsValue(scheduleId)) {
             return false;
         }
-        ShiftEntry entry = ShiftEntry.of(roster, cell, zone);
+        ShiftEntry entry = ShiftEntry.of(roster, cell, accounts.get(cell.memberId()), zone);
         boolean upcoming = entry.startAt().toInstant().isAfter(now);
         boolean alive = upcoming ? calendar.update(scheduleId, entry, reminders) : calendar.isAlive(scheduleId);
         if (alive) {
@@ -380,33 +389,54 @@ public class PublishRoster {
         return alive;
     }
 
-    private boolean create(Roster roster, RosterAssignment cell, ZoneId zone, Map<CellKey, UUID> links) {
-        Optional<UUID> made = calendar.create(ShiftEntry.of(roster, cell, zone));
+    private boolean create(
+            Roster roster, RosterAssignment cell, Map<UUID, UUID> accounts, ZoneId zone, Map<CellKey, UUID> links) {
+        Optional<UUID> made = calendar.create(ShiftEntry.of(roster, cell, accounts.get(cell.memberId()), zone));
         made.ifPresent(scheduleId -> links.put(cell.key(), scheduleId));
         return made.isPresent();
     }
 
+    /**
+     * 알림은 회원에게 간다 — 칸·차이는 근무 멤버 번호로 세고, 받을 사람·모임 멤버 확인·바꾼 사람 빼기는 회원 번호로 한다. 빠진 사람 알림의
+     * 차례는 회원 번호 차례다(지금과 같게).
+     */
     private static List<RosterNotice> notices(
-            RosterDiff diff, Roster roster, Set<UUID> firstTime, List<UUID> members, RosterTeam team, UUID actor) {
+            RosterDiff diff,
+            Roster roster,
+            Set<UUID> firstTime,
+            List<RosterMember> members,
+            Map<UUID, UUID> accounts,
+            RosterTeam team,
+            UUID actor) {
         List<RosterNotice> notices = new ArrayList<>();
         Map<UUID, List<ShiftDayChange>> changes = diff.dayChanges(roster.rules());
-        for (UUID member : members) {
-            if (member.equals(actor) || !team.memberIds().contains(member)) {
+        for (RosterMember member : members) {
+            UUID userId = member.accountId();
+            if (userId.equals(actor) || !team.memberIds().contains(userId)) {
                 continue;
             }
-            if (firstTime.contains(member)) {
-                notices.add(new RosterNotice(member, RosterNotice.Kind.PUBLISHED, diff.workDaysOf(member), List.of()));
-            } else if (changes.containsKey(member)) {
-                notices.add(new RosterNotice(member, RosterNotice.Kind.CHANGED, 0, changes.get(member)));
+            if (firstTime.contains(member.memberId())) {
+                notices.add(new RosterNotice(
+                        userId, RosterNotice.Kind.PUBLISHED, diff.workDaysOf(member.memberId()), List.of()));
+            } else if (changes.containsKey(member.memberId())) {
+                notices.add(new RosterNotice(userId, RosterNotice.Kind.CHANGED, 0, changes.get(member.memberId())));
             }
         }
-        diff.previousUsers().stream()
-                .filter(user -> !members.contains(user)
-                        && !user.equals(actor)
-                        && team.memberIds().contains(user))
+        Set<UUID> working = members.stream().map(RosterMember::memberId).collect(Collectors.toSet());
+        diff.previousMembers().stream()
+                .filter(member -> !working.contains(member) && accounts.containsKey(member))
+                .map(accounts::get)
+                .filter(user -> !user.equals(actor) && team.memberIds().contains(user))
                 .sorted()
                 .forEach(user -> notices.add(new RosterNotice(user, RosterNotice.Kind.REMOVED, 0, List.of())));
         return notices;
+    }
+
+    /** 근무 멤버 번호 → 회원 번호(빠진 줄 포함). 근무 일정의 주인과 알림을 받을 사람을 찾는다. */
+    private static Map<UUID, UUID> accountsOf(RosterSnapshot snapshot) {
+        Map<UUID, UUID> accounts = new HashMap<>();
+        snapshot.members().forEach(member -> accounts.put(member.memberId(), member.accountId()));
+        return accounts;
     }
 
     private static ZoneId zoneOf(String timezone) {

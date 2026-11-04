@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
+import com.jaeychoi.omnime.domain.roster.RosterSnapshot;
 import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.RosterTeam;
@@ -120,6 +121,7 @@ public class ListRosterCards {
             Integer pendingSwapApprovals,
             Integer swapsToAnswer,
             Instant now) {
+        UUID me = member ? shifts.memberOf(userId).orElse(null) : null;
         return new RosterCard(
                 shifts.roster(),
                 state,
@@ -127,9 +129,9 @@ public class ListRosterCards {
                 null,
                 null,
                 shifts.on(shifts.today(now)),
-                member ? shifts.nextOf(userId, now).orElse(null) : null,
-                member ? shifts.workDaysOf(userId) : null,
-                member ? shifts.weekendDaysOf(userId) : null,
+                me == null ? null : shifts.nextOf(me, now).orElse(null),
+                me == null ? null : shifts.workDaysOf(me),
+                me == null ? null : shifts.weekendDaysOf(me),
                 null,
                 null,
                 null,
@@ -175,13 +177,17 @@ public class ListRosterCards {
         Integer submitted = null;
         Instant mine = null;
         if (requesting) {
-            SubmittedRequests received = submittedOf(roster);
-            submitted = (int) received.byUser().values().stream()
+            Optional<RosterSnapshot> snapshot = rosters.snapshot(roster.id());
+            SubmittedRequests received = snapshot.map(check::requestsOf).orElse(SubmittedRequests.NONE);
+            submitted = (int) received.byMember().values().stream()
                     .filter(MemberRequest::submitted)
                     .count();
             mine = me == null
                     ? null
-                    : received.of(me).map(MemberRequest::submittedAt).orElse(null);
+                    : snapshot.flatMap(found -> found.memberOf(me))
+                            .flatMap(member -> received.of(member.memberId()))
+                            .map(MemberRequest::submittedAt)
+                            .orElse(null);
         }
         return new RosterCard(
                 roster,
@@ -204,11 +210,6 @@ public class ListRosterCards {
         return runs.latest(roster.id(), Set.of(SolveKind.FULL))
                 .map(run -> run.status().active())
                 .orElse(false);
-    }
-
-    /** 지금 근무할 멤버가 보낸 신청 — 근무표에서 빠진 사람의 것은 세지 않는다. */
-    private SubmittedRequests submittedOf(Roster roster) {
-        return rosters.snapshot(roster.id()).map(check::requestsOf).orElse(SubmittedRequests.NONE);
     }
 
     /**
@@ -237,7 +238,9 @@ public class ListRosterCards {
                 null,
                 null,
                 open
-                        ? requests.find(roster.id(), userId)
+                        ? rosters.snapshot(roster.id())
+                                .flatMap(snapshot -> snapshot.memberOf(userId))
+                                .flatMap(member -> requests.find(roster.id(), member.memberId()))
                                 .map(MemberRequest::submittedAt)
                                 .orElse(null)
                         : null));

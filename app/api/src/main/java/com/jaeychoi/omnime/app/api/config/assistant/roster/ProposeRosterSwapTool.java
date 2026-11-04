@@ -209,7 +209,7 @@ public final class ProposeRosterSwapTool implements AgentTool, ActionHandler {
             notes.put(
                     "violations",
                     picked.violations().stream()
-                            .map(violation -> desk.violation(violation, names))
+                            .map(violation -> desk.violation(violation, found.accounts(), names))
                             .toList());
             notes.put(
                     "others_who_can",

@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPeople;
 import com.jaeychoi.omnime.app.api.controller.RosterController.RosterPersonBody;
 import com.jaeychoi.omnime.app.api.controller.RosterController.ViolationBody;
 import com.jaeychoi.omnime.app.api.controller.spec.RosterSwapApiSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.check.ShiftLoad;
@@ -213,7 +214,7 @@ public class RosterSwapController implements RosterSwapApiSpec {
     }
 
     private RosterPeople people(Collection<UUID> userIds, PeopleLens lens) {
-        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens);
+        return new RosterPeople(lookups.namesOf(userIds), lookups.photosOf(userIds), lens, MemberAccounts.NONE);
     }
 
     // ---- 요청 ----
@@ -296,8 +297,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
                     shift.endOn(date).atZone(roster.timezone()).toOffsetDateTime());
         }
 
-        static SwapCellBody of(Roster roster, RosterAssignment cell) {
-            return cell == null ? null : of(roster, cell.userId(), cell.date(), cell.shiftId(), cell.positionId());
+        /** @param accounts 칸 주인(근무 멤버 번호)을 회원 번호로 옮기는 짝 */
+        static SwapCellBody of(Roster roster, RosterAssignment cell, MemberAccounts accounts) {
+            return cell == null
+                    ? null
+                    : of(roster, accounts.userIdOf(cell.memberId()), cell.date(), cell.shiftId(), cell.positionId());
         }
     }
 
@@ -332,11 +336,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
         static SwapCandidatesResponse from(SwapCandidates found, RosterPeople people) {
             Roster roster = found.roster();
             List<SwapCandidateBody> candidates = found.candidates().stream()
-                    .map(candidate -> SwapCandidateBody.from(candidate, roster, people))
+                    .map(candidate -> SwapCandidateBody.from(candidate, roster, found.accounts(), people))
                     .toList();
             return new SwapCandidatesResponse(
                     found.kind(),
-                    SwapCellBody.of(roster, found.from()),
+                    SwapCellBody.of(roster, found.from(), found.accounts()),
                     found.deadline(),
                     candidates,
                     found.ownerAlertedAt());
@@ -363,15 +367,18 @@ public class RosterSwapController implements RosterSwapApiSpec {
             List<ViolationBody> violations,
             ShiftLoadBody load) {
 
-        static SwapCandidateBody from(SwapCandidate candidate, Roster roster, RosterPeople people) {
+        static SwapCandidateBody from(
+                SwapCandidate candidate, Roster roster, MemberAccounts accounts, RosterPeople people) {
             return new SwapCandidateBody(
                     candidate.userId(),
                     people.name(candidate.userId()),
                     people.photo(candidate.userId()),
-                    SwapCellBody.of(roster, candidate.to()),
+                    SwapCellBody.of(roster, candidate.to(), accounts),
                     candidate.selectable(),
                     candidate.reason(),
-                    candidate.violations().stream().map(ViolationBody::from).toList(),
+                    candidate.violations().stream()
+                            .map(violation -> ViolationBody.from(violation, accounts))
+                            .toList(),
                     ShiftLoadBody.from(candidate.load()));
         }
     }
@@ -440,7 +447,7 @@ public class RosterSwapController implements RosterSwapApiSpec {
                     swap.acceptedAt(),
                     swap.decidedAt(),
                     swap.cells().stream()
-                            .map(cell -> SwapCellRow.from(roster, cell))
+                            .map(cell -> SwapCellRow.from(roster, swap, cell))
                             .toList(),
                     SwapCheckBody.from(view.check()),
                     swap.kind() == SwapKind.OPEN_CALL
@@ -484,10 +491,11 @@ public class RosterSwapController implements RosterSwapApiSpec {
     /** 걸린 칸 하나 — 바꾸기 전. */
     public record SwapCellRow(SwapCell.Side side, SwapCellBody cell) {
 
-        static SwapCellRow from(Roster roster, SwapCell cell) {
+        /** 칸 주인은 그 쪽의 사람(회원 번호, {@link RosterSwap#ownerOf})이다 — 칸 자체는 근무 멤버 번호로 든다. */
+        static SwapCellRow from(Roster roster, RosterSwap swap, SwapCell cell) {
             return new SwapCellRow(
                     cell.side(),
-                    SwapCellBody.of(roster, cell.userId(), cell.date(), cell.shiftId(), cell.positionId()));
+                    SwapCellBody.of(roster, swap.ownerOf(cell), cell.date(), cell.shiftId(), cell.positionId()));
         }
     }
 
@@ -505,7 +513,9 @@ public class RosterSwapController implements RosterSwapApiSpec {
             return check == null
                     ? null
                     : new SwapCheckBody(
-                            check.violations().stream().map(ViolationBody::from).toList(),
+                            check.violations().stream()
+                                    .map(violation -> ViolationBody.from(violation, check.accounts()))
+                                    .toList(),
                             ShiftLoadBody.from(check.requester()),
                             ShiftLoadBody.from(check.target()));
         }

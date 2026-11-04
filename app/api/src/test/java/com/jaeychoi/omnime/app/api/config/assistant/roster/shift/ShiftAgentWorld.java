@@ -319,7 +319,8 @@ final class ShiftAgentWorld {
                                 List.of()))
                 .asShiftOf(rosterId));
         teamShifts.put(
-                schedule.id(), new ScheduledShift(schedule.id(), rosterId, teamId, "11월 근무표", open, null, owner, day));
+                schedule.id(),
+                new ScheduledShift(schedule.id(), rosterId, teamId, "11월 근무표", open, null, owner, owner, day));
         return schedule;
     }
 

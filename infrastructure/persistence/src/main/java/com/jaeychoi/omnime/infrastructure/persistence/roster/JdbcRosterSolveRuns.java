@@ -305,7 +305,7 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 CandidateCell cell = own.get(order);
                 cells.add(new MapSqlParameterSource("candidate", candidate.id())
                         .addValue("order", order)
-                        .addValue("user", cell.userId())
+                        .addValue("member", cell.memberId())
                         .addValue("date", cell.date())
                         .addValue("shift", ids.shift(cell.shiftId()))
                         .addValue("position", ids.position(cell.positionId())));
@@ -313,8 +313,8 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
         }
         jdbc.batchUpdate(
                 """
-                INSERT INTO roster_candidate_cells (candidate_id, sort_order, user_id, work_date, shift_type_id, position_id)
-                VALUES (:candidate, :order, :user, :date, :shift, :position)
+                INSERT INTO roster_candidate_cells (candidate_id, sort_order, member_id, work_date, shift_type_id, position_id)
+                VALUES (:candidate, :order, :member, :date, :shift, :position)
                 """,
                 cells.toArray(MapSqlParameterSource[]::new));
     }
@@ -343,14 +343,14 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 "ids", rows.stream().map(CandidateRow::id).toList());
         Map<UUID, List<CandidateCell>> cells = new HashMap<>();
         jdbc.query(
-                "SELECT c.candidate_id, c.user_id, c.work_date, " + RosterRows.CELL_KEYS
+                "SELECT c.candidate_id, c.member_id, c.work_date, " + RosterRows.CELL_KEYS
                         + " FROM roster_candidate_cells c" + RosterRows.cellKeysJoin("c")
                         + " WHERE c.candidate_id IN (:ids) ORDER BY c.candidate_id, c.sort_order",
                 ids,
                 rs -> {
                     cells.computeIfAbsent(rs.getObject("candidate_id", UUID.class), any -> new ArrayList<>())
                             .add(new CandidateCell(
-                                    rs.getObject("user_id", UUID.class),
+                                    rs.getObject("member_id", UUID.class),
                                     rs.getObject("work_date", LocalDate.class),
                                     rs.getString("shift_key"),
                                     rs.getString("position_key")));
@@ -410,7 +410,7 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
             RosterAssignment cell = previous.get(order);
             rows[order] = new MapSqlParameterSource("candidate", candidateId)
                     .addValue("order", order)
-                    .addValue("user", cell.userId())
+                    .addValue("member", cell.memberId())
                     .addValue("date", cell.date())
                     .addValue("shift", ids.shift(cell.shiftId()))
                     .addValue("position", ids.position(cell.positionId()))
@@ -421,8 +421,8 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
         jdbc.batchUpdate(
                 """
                 INSERT INTO roster_draft_undo_cells
-                    (candidate_id, sort_order, user_id, work_date, shift_type_id, position_id, origin, waived, forced)
-                VALUES (:candidate, :order, :user, :date, :shift, :position, :origin, :waived, :forced)
+                    (candidate_id, sort_order, member_id, work_date, shift_type_id, position_id, origin, waived, forced)
+                VALUES (:candidate, :order, :member, :date, :shift, :position, :origin, :waived, :forced)
                 """,
                 rows);
     }
@@ -507,12 +507,12 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                     .addValue("position", ids.position(shortage.positionId()))
                     .addValue("needed", shortage.needed())
                     .addValue("available", shortage.available()));
-            List<UUID> unavailable = shortage.unavailableUserIds();
+            List<UUID> unavailable = shortage.unavailableMemberIds();
             for (int person = 0; person < unavailable.size(); person++) {
                 people.add(new MapSqlParameterSource("run", runId)
                         .addValue("shortage", order)
                         .addValue("order", person)
-                        .addValue("user", unavailable.get(person)));
+                        .addValue("member", unavailable.get(person)));
             }
         }
         jdbc.batchUpdate(
@@ -523,8 +523,8 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
                 slots.toArray(MapSqlParameterSource[]::new));
         jdbc.batchUpdate(
                 """
-                INSERT INTO roster_solve_shortage_users (run_id, shortage_order, sort_order, user_id)
-                VALUES (:run, :shortage, :order, :user)
+                INSERT INTO roster_solve_shortage_users (run_id, shortage_order, sort_order, member_id)
+                VALUES (:run, :shortage, :order, :member)
                 """,
                 people.toArray(MapSqlParameterSource[]::new));
     }
@@ -534,12 +534,12 @@ final class JdbcRosterSolveRuns implements RosterSolveRuns {
         MapSqlParameterSource byRun = new MapSqlParameterSource("run", run.id());
         Map<Integer, List<UUID>> people = new HashMap<>();
         jdbc.query(
-                "SELECT shortage_order, user_id FROM roster_solve_shortage_users WHERE run_id = :run"
+                "SELECT shortage_order, member_id FROM roster_solve_shortage_users WHERE run_id = :run"
                         + " ORDER BY shortage_order, sort_order",
                 byRun,
                 rs -> {
                     people.computeIfAbsent(rs.getInt("shortage_order"), any -> new ArrayList<>())
-                            .add(rs.getObject("user_id", UUID.class));
+                            .add(rs.getObject("member_id", UUID.class));
                 });
         List<SlotShortage> shortages = jdbc.query(
                 "SELECT c.sort_order, c.work_date, c.needed, c.available, " + RosterRows.CELL_KEYS

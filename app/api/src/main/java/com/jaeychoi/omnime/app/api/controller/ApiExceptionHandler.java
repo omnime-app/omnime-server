@@ -1335,7 +1335,7 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(response.getStatusCode())
                 .body(response.getBody()
                         .withDetails(e.violations().stream()
-                                .map(RosterController.ViolationBody::from)
+                                .map(violation -> RosterController.ViolationBody.from(violation, e.accounts()))
                                 .toList()));
     }
 
@@ -1352,7 +1352,7 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(response.getStatusCode())
                 .body(response.getBody()
                         .withDetails(e.violations().stream()
-                                .map(RosterController.ViolationBody::from)
+                                .map(violation -> RosterController.ViolationBody.from(violation, e.accounts()))
                                 .toList()));
     }
 

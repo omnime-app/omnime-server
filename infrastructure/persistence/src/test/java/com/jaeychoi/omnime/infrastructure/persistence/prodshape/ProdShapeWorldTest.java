@@ -286,16 +286,18 @@ class ProdShapeWorldTest {
                 "started shift of a member who left the roster",
                 """
                 SELECT COUNT(*) FROM schedules s JOIN roster_cells c ON c.schedule_id = s.id
-                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.user_id = s.user_id
+                  JOIN roster_members m ON m.roster_id = c.roster_id AND m.member_id = c.member_id
                  WHERE s.deleted_at IS NULL AND m.removed_at IS NOT NULL AND s.start_at < now()""");
         CASES.put(
                 "roster member left the team (TEAM_LEFT) and removed (REMOVED)",
                 """
                 SELECT CASE WHEN COUNT(DISTINCT reason) = 2 THEN 1 ELSE 0 END
                   FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM team_members tm
-                                                  WHERE tm.team_id = r.team_id AND tm.user_id = m.user_id AND tm.left_at IS NULL
+                                                  WHERE tm.team_id = r.team_id AND tm.user_id = ma.user_id AND tm.left_at IS NULL
                                                     AND tm.joined_at <= m.removed_at) THEN 'REMOVED' ELSE 'TEAM_LEFT' END AS reason
-                          FROM roster_members m JOIN rosters r ON r.id = m.roster_id WHERE m.removed_at IS NOT NULL) x""");
+                          FROM roster_members m JOIN rosters r ON r.id = m.roster_id
+                          JOIN roster_member_accounts ma ON ma.roster_id = m.roster_id AND ma.member_id = m.member_id
+                         WHERE m.removed_at IS NOT NULL) x""");
         CASES.put(
                 "roster schedules deleted via ROSTER and TEAM",
                 """
@@ -324,7 +326,7 @@ class ProdShapeWorldTest {
                 "request with days (re-sent: latest only)",
                 """
                 SELECT COUNT(*) FROM roster_requests q
-                 WHERE EXISTS (SELECT 1 FROM roster_request_days d WHERE d.roster_id = q.roster_id AND d.user_id = q.user_id)""");
+                 WHERE EXISTS (SELECT 1 FROM roster_request_days d WHERE d.roster_id = q.roster_id AND d.member_id = q.member_id)""");
         CASES.put("day demands", "SELECT COUNT(*) FROM roster_day_demands");
         CASES.put(
                 "overtime on a personal and a roster shift",
@@ -383,9 +385,17 @@ class ProdShapeWorldTest {
                         + " WHERE schedule_id = '5c000000-0000-4000-8000-000000000507'");
         BREAKERS.put(
                 "roster_published_cell_one_per_day",
-                "INSERT INTO roster_cells (id, roster_id, user_id, work_date, shift_type_id, position_id, origin, created_at,"
-                        + " updated_at) SELECT gen_random_uuid(), roster_id, user_id, work_date, shift_type_id, position_id, origin,"
+                "INSERT INTO roster_cells (id, roster_id, member_id, work_date, shift_type_id, position_id, origin, created_at,"
+                        + " updated_at) SELECT gen_random_uuid(), roster_id, member_id, work_date, shift_type_id, position_id, origin,"
                         + " now(), now() FROM roster_cells WHERE id = '0a000000-0000-4000-8000-000000000304'");
+        BREAKERS.put(
+                "roster_member_has_one_kind",
+                "DELETE FROM roster_member_accounts WHERE (roster_id, member_id) IN"
+                        + " (SELECT roster_id, member_id FROM roster_member_accounts ORDER BY roster_id, member_id LIMIT 1)");
+        BREAKERS.put(
+                "roster_member_has_one_kind#both",
+                "INSERT INTO roster_member_guests (roster_id, member_id, name)"
+                        + " SELECT roster_id, member_id, '손님' FROM roster_member_accounts ORDER BY roster_id, member_id LIMIT 1");
         BREAKERS.put(
                 "shift_row_in_shift_category",
                 "UPDATE schedules SET category_id = 'ca000002-0000-4000-8000-000000000001'"

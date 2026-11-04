@@ -262,13 +262,15 @@ class TeamsMigrationTest {
                 .contains("TEAM_LEFT", "REMOVED");
         List<Map<String, Object>> rosterMembersAfter = jdbc.queryForList(
                 """
-                SELECT m.roster_id::text AS roster, m.user_id::text AS member, m.removed_at::text AS left_at,
+                SELECT m.roster_id::text AS roster, ma.user_id::text AS member, m.removed_at::text AS left_at,
                        CASE WHEN m.removed_at IS NULL THEN NULL
                             WHEN EXISTS (SELECT 1 FROM team_members tm
-                                          WHERE tm.team_id = r.team_id AND tm.user_id = m.user_id AND tm.left_at IS NULL
+                                          WHERE tm.team_id = r.team_id AND tm.user_id = ma.user_id AND tm.left_at IS NULL
                                             AND tm.joined_at <= m.removed_at) THEN 'REMOVED'
                             ELSE 'TEAM_LEFT' END AS left_reason
-                  FROM roster_members m JOIN rosters r ON r.id = m.roster_id ORDER BY m.roster_id, m.user_id
+                  FROM roster_members m JOIN rosters r ON r.id = m.roster_id
+                  JOIN roster_member_accounts ma ON ma.roster_id = m.roster_id AND ma.member_id = m.member_id
+                 ORDER BY m.roster_id, ma.user_id
                 """);
         assertThat(rosterMembersAfter).isEqualTo(rosterMembersBefore);
     }

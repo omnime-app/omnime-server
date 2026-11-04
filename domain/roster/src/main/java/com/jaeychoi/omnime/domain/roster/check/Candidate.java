@@ -14,7 +14,7 @@ import java.util.UUID;
  * @param askable 물어볼 수 있다 — "안 돼요"를 냈지만 그 포지션은 할 수 있는 사람
  */
 public record Candidate(
-        UUID userId,
+        UUID memberId,
         CandidateKind kind,
         int shifts,
         List<ViolationKind> breaks,
@@ -27,7 +27,7 @@ public record Candidate(
     }
 
     /** 넣을 수 있는 사람(까닭 없음). */
-    public Candidate(UUID userId, CandidateKind kind, int shifts, List<ViolationKind> breaks, SwapMove swap) {
-        this(userId, kind, shifts, breaks, swap, null, false);
+    public Candidate(UUID memberId, CandidateKind kind, int shifts, List<ViolationKind> breaks, SwapMove swap) {
+        this(memberId, kind, shifts, breaks, swap, null, false);
     }
 }

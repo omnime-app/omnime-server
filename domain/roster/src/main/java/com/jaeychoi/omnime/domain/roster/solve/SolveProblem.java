@@ -67,7 +67,7 @@ public record SolveProblem(
         StringBuilder text = new StringBuilder();
         text.append(start).append('~').append(end).append('\n');
         text.append(rules).append('\n');
-        members.forEach(member -> text.append(member.userId())
+        members.forEach(member -> text.append(member.memberId())
                 .append(member.positionIds())
                 .append(member.weeklyMaxDays())
                 .append('\n'));
@@ -80,10 +80,10 @@ public record SolveProblem(
         text.append('\n');
         neighbours.shifts().stream()
                 .sorted(Comparator.comparing((PublishedNeighbours.Shift shift) -> shift.date())
-                        .thenComparing(shift -> shift.userId())
+                        .thenComparing(shift -> shift.memberId())
                         .thenComparing(shift -> shift.shift().id())
                         .thenComparing(shift -> String.valueOf(shift.rosterId())))
-                .forEach(shift -> text.append(shift.userId())
+                .forEach(shift -> text.append(shift.memberId())
                         .append(shift.date())
                         .append(shift.shift())
                         .append('\n'));
@@ -92,9 +92,9 @@ public record SolveProblem(
                 .forEach(entry -> text.append(entry.getKey())
                         .append(entry.getValue().stream().sorted().toList())
                         .append('\n'));
-        requests.byUser().values().stream()
-                .sorted(Comparator.comparing(MemberRequest::userId))
-                .forEach(request -> text.append(request.userId())
+        requests.byMember().values().stream()
+                .sorted(Comparator.comparing(MemberRequest::memberId))
+                .forEach(request -> text.append(request.memberId())
                         .append(request.days())
                         .append(request.desiredShiftCount())
                         .append('\n'));
@@ -107,7 +107,7 @@ public record SolveProblem(
     }
 
     public List<UUID> memberIds() {
-        return members.stream().map(RosterMember::userId).toList();
+        return members.stream().map(RosterMember::memberId).toList();
     }
 
     static String sha256(String text) {

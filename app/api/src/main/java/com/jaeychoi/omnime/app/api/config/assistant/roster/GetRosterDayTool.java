@@ -14,6 +14,7 @@ import com.jaeychoi.omnime.domain.assistant.tool.ToolInput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolOutput;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolParam;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolSpec;
+import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
@@ -75,7 +76,8 @@ public final class GetRosterDayTool implements AgentTool {
         } catch (DomainException refused) {
             return RosterDesk.refusal(refused);
         }
-        List<UUID> people = peopleOf(day.today());
+        MemberAccounts accounts = day.today().accounts();
+        List<UUID> people = peopleOf(day.today(), accounts);
         Map<UUID, String> names = desk.shownNames(me, day.owner(), people);
         List<Map<String, Object>> shifts = new ArrayList<>();
         for (TodayShifts.Shift shift : day.today().shifts()) {
@@ -88,7 +90,7 @@ public final class GetRosterDayTool implements AgentTool {
             line.put(
                     "people",
                     shift.people().stream()
-                            .map(cell -> personOf(roster, cell, names, me))
+                            .map(cell -> personOf(roster, cell, accounts, names, me))
                             .toList());
             shifts.add(line);
         }
@@ -105,21 +107,22 @@ public final class GetRosterDayTool implements AgentTool {
     }
 
     private static Map<String, Object> personOf(
-            Roster roster, RosterAssignment cell, Map<UUID, String> names, UUID me) {
+            Roster roster, RosterAssignment cell, MemberAccounts accounts, Map<UUID, String> names, UUID me) {
+        UUID userId = accounts.userIdOf(cell.memberId());
         Map<String, Object> person = new LinkedHashMap<>();
-        person.put("name", names.getOrDefault(cell.userId(), RosterDesk.HIDDEN_NAME));
+        person.put("name", names.getOrDefault(userId, RosterDesk.HIDDEN_NAME));
         roster.rules().position(cell.positionId()).ifPresent(position -> person.put("position", position.name()));
-        if (cell.userId().equals(me)) {
+        if (userId.equals(me)) {
             person.put("me", true);
         }
         return person;
     }
 
-    /** 그날 근무하는 사람들. */
-    private static List<UUID> peopleOf(TodayShifts today) {
+    /** 그날 근무하는 사람들(회원 번호). */
+    private static List<UUID> peopleOf(TodayShifts today, MemberAccounts accounts) {
         return today.shifts().stream()
                 .flatMap(shift -> shift.people().stream())
-                .map(RosterAssignment::userId)
+                .map(cell -> accounts.userIdOf(cell.memberId()))
                 .distinct()
                 .toList();
     }

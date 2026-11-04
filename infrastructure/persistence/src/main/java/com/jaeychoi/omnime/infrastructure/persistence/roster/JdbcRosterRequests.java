@@ -37,8 +37,8 @@ final class JdbcRosterRequests implements RosterRequests {
     private final DataCipher cipher;
 
     @Override
-    public Optional<MemberRequest> find(UUID rosterId, UUID userId) {
-        return Optional.ofNullable(read(rosterId, userId).get(userId));
+    public Optional<MemberRequest> find(UUID rosterId, UUID memberId) {
+        return Optional.ofNullable(read(rosterId, memberId).get(memberId));
     }
 
     @Override
@@ -46,20 +46,20 @@ final class JdbcRosterRequests implements RosterRequests {
         return SubmittedRequests.of(read(rosterId, null).values());
     }
 
-    /** 근무표의 신청 — {@code userId}가 있으면 그 사람 것만. */
-    private Map<UUID, MemberRequest> read(UUID rosterId, UUID userId) {
-        MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId).addValue("user", userId);
-        String onlyUser = userId == null ? "" : " AND user_id = :user";
+    /** 근무표의 신청 — {@code memberId}(근무 멤버 번호)가 있으면 그 사람 것만. */
+    private Map<UUID, MemberRequest> read(UUID rosterId, UUID memberId) {
+        MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId).addValue("member", memberId);
+        String onlyMember = memberId == null ? "" : " AND member_id = :member";
         Map<UUID, List<RequestDay>> days = new LinkedHashMap<>();
         jdbc.query(
-                "SELECT d.user_id, d.work_date, d.kind, sk.rule_id AS shift_key FROM roster_request_days d"
+                "SELECT d.member_id, d.work_date, d.kind, sk.rule_id AS shift_key FROM roster_request_days d"
                         + " LEFT JOIN shift_types sk ON sk.id = d.shift_type_id"
                         + " WHERE d.roster_id = :roster"
-                        + onlyUser.replace("user_id", "d.user_id")
+                        + onlyMember.replace("member_id", "d.member_id")
                         + " ORDER BY d.work_date",
                 params,
                 rs -> {
-                    days.computeIfAbsent(rs.getObject("user_id", UUID.class), any -> new ArrayList<>())
+                    days.computeIfAbsent(rs.getObject("member_id", UUID.class), any -> new ArrayList<>())
                             .add(new RequestDay(
                                     rs.getObject("work_date", LocalDate.class),
                                     RequestKind.valueOf(rs.getString("kind")),
@@ -67,18 +67,18 @@ final class JdbcRosterRequests implements RosterRequests {
                 });
         Map<UUID, MemberRequest> found = new LinkedHashMap<>();
         jdbc.query(
-                "SELECT * FROM roster_requests WHERE roster_id = :roster" + onlyUser
-                        + " ORDER BY submitted_at, user_id",
+                "SELECT * FROM roster_requests WHERE roster_id = :roster" + onlyMember
+                        + " ORDER BY submitted_at, member_id",
                 params,
                 rs -> {
-                    UUID user = rs.getObject("user_id", UUID.class);
+                    UUID member = rs.getObject("member_id", UUID.class);
                     byte[] note = rs.getBytes("note_enc");
                     int desired = rs.getInt("desired_shift_count");
                     found.put(
-                            user,
+                            member,
                             new MemberRequest(
-                                    user,
-                                    days.getOrDefault(user, List.of()),
+                                    member,
+                                    days.getOrDefault(member, List.of()),
                                     rs.wasNull() ? null : desired,
                                     note == null ? null : cipher.open(note),
                                     RosterRows.instant(rs, "submitted_at")));
@@ -89,27 +89,27 @@ final class JdbcRosterRequests implements RosterRequests {
     @Override
     public void replace(UUID rosterId, MemberRequest request, Instant now) {
         MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
-                .addValue("user", request.userId())
+                .addValue("member", request.memberId())
                 .addValue("desired", request.desiredShiftCount())
                 .addValue("note", request.note() == null ? null : cipher.seal(request.note()))
                 .addValue("submitted", request.submittedAt().atOffset(ZoneOffset.UTC))
                 .addValue("now", now.atOffset(ZoneOffset.UTC));
         jdbc.update(
                 """
-                INSERT INTO roster_requests (roster_id, user_id, desired_shift_count, note_enc, submitted_at)
-                VALUES (:roster, :user, :desired, :note, :submitted)
-                ON CONFLICT (roster_id, user_id) DO UPDATE
+                INSERT INTO roster_requests (roster_id, member_id, desired_shift_count, note_enc, submitted_at)
+                VALUES (:roster, :member, :desired, :note, :submitted)
+                ON CONFLICT (roster_id, member_id) DO UPDATE
                    SET desired_shift_count = EXCLUDED.desired_shift_count, note_enc = EXCLUDED.note_enc,
                        submitted_at = EXCLUDED.submitted_at
                 """,
                 params);
         // 날은 최신만 둔다 — 다시 보내면 그 사람의 앞 줄을 지우고 새로 쓴다(지난 신청을 읽는 기능이 없다, 재설계 5-4).
-        jdbc.update("DELETE FROM roster_request_days WHERE roster_id = :roster AND user_id = :user", params);
+        jdbc.update("DELETE FROM roster_request_days WHERE roster_id = :roster AND member_id = :member", params);
         RosterRuleIds ids = RosterRuleIds.of(jdbc, rosterId);
         MapSqlParameterSource[] inserts = request.days().stream()
                 .map(day -> new MapSqlParameterSource("id", UuidV7.generate())
                         .addValue("roster", rosterId)
-                        .addValue("user", request.userId())
+                        .addValue("member", request.memberId())
                         .addValue("date", day.date())
                         .addValue("kind", day.kind().name())
                         .addValue("shift", day.shiftId() == null ? null : ids.shift(day.shiftId()))
@@ -117,21 +117,21 @@ final class JdbcRosterRequests implements RosterRequests {
                 .toArray(MapSqlParameterSource[]::new);
         jdbc.batchUpdate(
                 """
-                INSERT INTO roster_request_days (id, roster_id, user_id, work_date, kind, shift_type_id, created_at)
-                VALUES (:id, :roster, :user, :date, :kind, :shift, :now)
+                INSERT INTO roster_request_days (id, roster_id, member_id, work_date, kind, shift_type_id, created_at)
+                VALUES (:id, :roster, :member, :date, :kind, :shift, :now)
                 """,
                 inserts);
     }
 
     @Override
-    public void withdrawDay(UUID rosterId, UUID userId, LocalDate date, RequestKind kind, Instant now) {
+    public void withdrawDay(UUID rosterId, UUID memberId, LocalDate date, RequestKind kind, Instant now) {
         jdbc.update(
                 """
                 DELETE FROM roster_request_days
-                 WHERE roster_id = :roster AND user_id = :user AND work_date = :date AND kind = :kind
+                 WHERE roster_id = :roster AND member_id = :member AND work_date = :date AND kind = :kind
                 """,
                 new MapSqlParameterSource("roster", rosterId)
-                        .addValue("user", userId)
+                        .addValue("member", memberId)
                         .addValue("date", date)
                         .addValue("kind", kind.name())
                         .addValue("now", now.atOffset(ZoneOffset.UTC)));

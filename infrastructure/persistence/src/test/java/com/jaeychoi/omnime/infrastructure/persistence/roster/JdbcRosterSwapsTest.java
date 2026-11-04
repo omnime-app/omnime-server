@@ -333,7 +333,7 @@ class JdbcRosterSwapsTest {
         assertThat(swaps.find(swap.id()).orElseThrow().status()).isEqualTo(SwapStatus.APPLIED);
         assertThat(rosters.publishedSnapshot(roster.id()).orElseThrow().assignments())
                 .filteredOn(cell -> cell.date().equals(DEC_12))
-                .extracting(RosterAssignment::userId)
+                .extracting(RosterAssignment::memberId)
                 .containsExactly(junho);
     }
 
@@ -546,10 +546,10 @@ class JdbcRosterSwapsTest {
         rosters.insert(
                 roster,
                 List.of(
-                        new RosterMember(owner, List.of(BARISTA), null, MemberJoin.START),
-                        new RosterMember(minji, List.of(BARISTA), null, MemberJoin.START),
-                        new RosterMember(seoyeon, List.of(BARISTA), null, MemberJoin.START),
-                        new RosterMember(junho, List.of(BARISTA), null, MemberJoin.START)),
+                        new RosterMember(owner, owner, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(minji, minji, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(seoyeon, seoyeon, List.of(BARISTA), null, MemberJoin.START),
+                        new RosterMember(junho, junho, List.of(BARISTA), null, MemberJoin.START)),
                 List.of());
         rosters.locked(roster.id(), locked -> {
             locked.replaceDays(

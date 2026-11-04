@@ -117,7 +117,8 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
             notes.put(
                     "violations",
                     view.check().violations().stream()
-                            .map(violation -> desk.violation(violation, people))
+                            .map(violation ->
+                                    desk.violation(violation, view.check().accounts(), people))
                             .toList());
             return new ToolOutput(List.of(), notes);
         }
@@ -137,7 +138,7 @@ public final class ProposeRosterSwapAnswerTool implements AgentTool, ActionHandl
         var cells = shown.putArray("cells");
         swap.cells().forEach(cell -> cells.addObject()
                 .put("side", cell.side().name())
-                .put("name", people.getOrDefault(cell.userId(), RosterDesk.HIDDEN_NAME))
+                .put("name", people.getOrDefault(swap.ownerOf(cell), RosterDesk.HIDDEN_NAME))
                 .put("date", cell.date().toString())
                 .put(
                         "label",
