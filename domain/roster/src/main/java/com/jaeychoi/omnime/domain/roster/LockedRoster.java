@@ -24,6 +24,22 @@ public interface LockedRoster {
      */
     void saveMember(RosterMember member, Instant now);
 
+    /**
+     * 임시 멤버를 회원 멤버로 바꾼다(임시 멤버 서버 3) — 임시 멤버 줄(roster_member_guests)을 지우고 같은 근무 멤버 번호로 회원 줄
+     * (roster_member_accounts)을 넣는다. 칸·신청·짝·포지션·대안은 근무 멤버 번호를 가리켜 그대로다. 부르는 쪽이 임시 멤버인지와 그 회원이 이
+     * 근무표에 없는지를 잠근 채 먼저 본다.
+     */
+    void convertGuest(UUID memberId, UUID accountId, Instant now);
+
+    /** 있는 칸에 "조건 어김"(forced) 표시를 남긴다. 없는 칸은 건너뛴다. @return 바꾼 칸 수 */
+    int markForced(int revision, Collection<CellKey> cells, Instant now);
+
+    /**
+     * 게시본(지금 게시 번호)의 칸에 근무 일정을 잇는다 — 게시 번호는 그대로다. 회원으로 전환한 멤버의 앞으로 칸처럼 일정 없이 게시된 칸에만 쓴다.
+     * 빠진 칸(retired)이나 없는 칸은 건너뛴다.
+     */
+    void linkSchedules(Map<CellKey, UUID> scheduleIds, Instant now);
+
     /** 근무할 멤버의 줄을 지우고 그 사람의 다듬기 칸을 지운다 — 게시 전의 근무표에서만(게시된 근무표는 {@link #markLeft}로 지난날을 남긴다). */
     void removeMember(UUID memberId, int draftRevision, Instant now);
 

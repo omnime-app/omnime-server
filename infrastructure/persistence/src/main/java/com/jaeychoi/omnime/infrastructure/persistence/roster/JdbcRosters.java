@@ -641,6 +641,73 @@ final class JdbcRosters implements Rosters {
         }
 
         @Override
+        public void convertGuest(UUID memberId, UUID accountId, Instant now) {
+            MapSqlParameterSource params = new MapSqlParameterSource("roster", rosterId)
+                    .addValue("member", memberId)
+                    .addValue("user", accountId);
+            // 곁 표 줄만 바꾼다 — 근무 멤버 줄과 그것을 가리키는 칸·신청·짝·포지션은 그대로다. 같은 회원이 이 근무표에 이미 있으면
+            // (roster_id, user_id) 유일이 막는다(도메인이 잠근 채 먼저 본다).
+            jdbc.update("DELETE FROM roster_member_guests WHERE roster_id = :roster AND member_id = :member", params);
+            jdbc.update(
+                    """
+                    INSERT INTO roster_member_accounts (roster_id, member_id, user_id)
+                    VALUES (:roster, :member, :user)
+                    """,
+                    params);
+            touch(now);
+        }
+
+        @Override
+        public int markForced(int revision, Collection<CellKey> cells, Instant now) {
+            boolean draft = isDraft(revision);
+            RosterRuleIds ids = rules.ids(rosterId);
+            MapSqlParameterSource[] updates = cells.stream()
+                    .map(cell -> new MapSqlParameterSource("roster", rosterId)
+                            .addValue("member", cell.memberId())
+                            .addValue("date", cell.date())
+                            .addValue("shift", ids.shiftOrNull(cell.shiftId()))
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)))
+                    .toArray(MapSqlParameterSource[]::new);
+            int[] counts = jdbc.batchUpdate(
+                    "UPDATE " + (draft ? "roster_draft_cells" : "roster_cells")
+                            + " SET forced = TRUE, updated_at = :now"
+                            + " WHERE roster_id = :roster AND member_id = :member AND work_date = :date"
+                            + " AND shift_type_id = :shift"
+                            + (draft ? "" : " AND retired_at IS NULL"),
+                    updates);
+            int changed = 0;
+            for (int count : counts) {
+                changed += Math.max(count, 0);
+            }
+            if (draft) {
+                draftChanged(changed);
+            }
+            touch(now);
+            return changed;
+        }
+
+        @Override
+        public void linkSchedules(Map<CellKey, UUID> scheduleIds, Instant now) {
+            RosterRuleIds ids = rules.ids(rosterId);
+            MapSqlParameterSource[] updates = scheduleIds.entrySet().stream()
+                    .map(entry -> new MapSqlParameterSource("roster", rosterId)
+                            .addValue("member", entry.getKey().memberId())
+                            .addValue("date", entry.getKey().date())
+                            .addValue("shift", ids.shiftOrNull(entry.getKey().shiftId()))
+                            .addValue("schedule", entry.getValue())
+                            .addValue("now", now.atOffset(ZoneOffset.UTC)))
+                    .toArray(MapSqlParameterSource[]::new);
+            jdbc.batchUpdate(
+                    """
+                    UPDATE roster_cells SET schedule_id = :schedule, updated_at = :now
+                     WHERE roster_id = :roster AND member_id = :member AND work_date = :date
+                       AND shift_type_id = :shift AND retired_at IS NULL AND schedule_id IS NULL
+                    """,
+                    updates);
+            touch(now);
+        }
+
+        @Override
         public void updateStatus(RosterStatus status, Instant now) {
             jdbc.update(
                     "UPDATE rosters SET status = :status, updated_at = :now WHERE id = :id",

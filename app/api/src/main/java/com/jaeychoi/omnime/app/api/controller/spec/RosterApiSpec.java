@@ -9,8 +9,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import com.jaeychoi.omnime.app.api.controller.RosterController.AssignmentsRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.CellCandidatesResponse;
+import com.jaeychoi.omnime.app.api.controller.RosterController.ConversionPreviewResponse;
 import com.jaeychoi.omnime.app.api.controller.RosterController.DayDemandBody;
 import com.jaeychoi.omnime.app.api.controller.RosterController.DayDemandRequest;
+import com.jaeychoi.omnime.app.api.controller.RosterController.GuestConversionRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.GuestEntry;
 import com.jaeychoi.omnime.app.api.controller.RosterController.GuestPairsRequest;
 import com.jaeychoi.omnime.app.api.controller.RosterController.MyRosterSummaryResponse;
@@ -182,6 +184,48 @@ public interface RosterApiSpec {
     @ApiResponse(responseCode = "409", description = "만드는 중·대안 고르기·다듬기·게시 뒤 편집이 아님 (code ROSTER_NOT_CHANGEABLE)")
     ResponseEntity<Void> removeRosterGuest(
             Jwt accessToken, UUID rosterId, @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId);
+
+    @Operation(
+            summary = "회원으로 전환해 보기",
+            description = "임시 멤버를 이 모임 멤버로 전환하면 어떻게 되는지 — 쓰지 않는다. 확인 창의 수: 오늘 이후 근무 수(upcomingShifts, 게시됐으면"
+                    + " 캘린더에 추가하고 알림), 이전 근무 수(pastShifts, 기록으로 함께 옮김), 대상 회원의 게시된 앞뒤 근무표와 이어 세면 새로 생기는 조건"
+                    + " 위반(violations). 전환은 violations 수를 seenViolations로 보낸다. 막는 규칙은 전환과 같다."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "전환해 본 결과")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무하는 임시 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER · ROSTER_NOT_GUEST) · 대상이 모임 멤버가 아님"
+                    + "(ROSTER_NOT_TEAM_MEMBER) · 대상이 이미 이 근무표에 있음 — 빠진 줄 포함(ROSTER_ALREADY_ROSTER_MEMBER)")
+    @ApiResponse(responseCode = "409", description = "근무표 기간이 끝남(ROSTER_ENDED) · 근무표를 계산하는 중(ROSTER_SOLVING)")
+    ConversionPreviewResponse previewRosterGuestConversion(
+            Jwt accessToken,
+            UUID rosterId,
+            @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId,
+            @Parameter(description = "전환받을 모임 멤버의 회원 번호") UUID targetUserId);
+
+    @Operation(
+            summary = "회원으로 전환",
+            description = "임시 멤버를 이 근무표에 없는 모임 멤버로 전환한다(한 트랜잭션). 근무 멤버 번호(memberId)는 그대로이고 칸·신청·근무 짝은 고치지"
+                    + " 않는다 — 임시 멤버 이름은 사라지고 그 회원의 칸이 된다. 근무표 마지막 날까지(신청 받는 중 포함) 된다. 게시된 근무표면 오늘(근무표"
+                    + " 시간대) 이후 칸만 그 회원의 캘린더에 근무 일정을 만들고 알림을 한 번 보낸다(오늘 이후 근무가 없으면 알리지 않는다). 이전 칸은 기록만"
+                    + " 옮긴다. 게시 전이면 일정·알림이 없다. 새로 생기는 조건 위반은 seenViolations와 같아야 하고, 그 칸에는 forced(조건 어김) 표시가 남는다."
+                    + " 근무 규칙에서 그 회원이 든 짝 중 상대도 지금 근무할 회원 멤버인 것을 다시 담는다. 같은 요청을 다시 보내면 아무것도 하지 않고 지금"
+                    + " 근무표를 준다(알림도 다시 가지 않는다)."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "전환한 뒤의 근무표")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무하는 임시 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER · ROSTER_NOT_GUEST) · 대상이 모임 멤버가 아님"
+                    + "(ROSTER_NOT_TEAM_MEMBER) · 대상이 이미 이 근무표에 있음 — 빠진 줄 포함(ROSTER_ALREADY_ROSTER_MEMBER)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "근무표 기간이 끝남(ROSTER_ENDED) · 근무표를 계산하는 중(ROSTER_SOLVING) · 새로 생기는 조건 위반 수가"
+                    + " seenViolations와 다름(ROSTER_CONVERSION_UNCONFIRMED — details에 지금 위반, 다듬기 경고의 violations와 같은 모양)")
+    RosterResponse convertRosterGuest(
+            Jwt accessToken,
+            UUID rosterId,
+            @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId,
+            GuestConversionRequest request);
 
     @Operation(
             summary = "임시 멤버가 든 근무 짝 바꾸기",

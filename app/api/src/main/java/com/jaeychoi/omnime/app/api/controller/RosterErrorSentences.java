@@ -59,6 +59,7 @@ public final class RosterErrorSentences {
             case GUEST_NAME_TOO_LONG -> "임시 멤버 이름은 최대 " + RosterMember.MAX_GUEST_NAME_LENGTH + "자까지 적을 수 있어요.";
             case DUPLICATE_GUEST_NAME -> "같은 이름의 임시 멤버가 이미 있어요.";
             case NOT_GUEST -> "임시 멤버가 아니에요.";
+            case ALREADY_ROSTER_MEMBER -> "이미 이 근무표에 있는 멤버예요.";
         };
     }
 
@@ -79,7 +80,9 @@ public final class RosterErrorSentences {
             case DRAFT_CHANGED -> "근무표가 변경됐어요. 빈 칸을 다시 채워 주세요.";
             case FILL_NOT_UNDOABLE -> "되돌릴 수 없어요.";
             case DAY_PASSED -> "지난 날짜의 근무는 바꿀 수 없어요.";
-            case CELLS_CHANGED -> "그사이 근무표가 바뀌었어요. 다시 확인해 주세요.";
+            case CELLS_CHANGED -> CHANGED_MEANWHILE;
+            case SOLVING -> "근무표를 만드는 중이에요. 끝난 뒤 다시 시도해 주세요.";
+            case ENDED -> "끝난 근무표에서는 회원으로 전환할 수 없어요.";
         };
     }
 
@@ -109,6 +112,16 @@ public final class RosterErrorSentences {
             case CANNOT_TAKE -> "지금은 이 근무를 맡을 수 없어요.";
             case NOT_ALLOWED -> "이미 답했거나 닫힌 근무 바꾸기예요.";
         };
+    }
+
+    private static final String CHANGED_MEANWHILE = "그사이 근무표가 바뀌었어요. 다시 확인해 주세요.";
+
+    /**
+     * 회원으로 전환하면 새로 생기는 조건 위반 수가 확인 창이 본 수와 다르다. 지금 생기는 위반이 있으면 그 수를, 없으면(그사이 줄었다) 근무표가
+     * 바뀌었다고 말한다.
+     */
+    public static String conversionUnconfirmed(int violations) {
+        return violations > 0 ? "전환하면 근무 조건 위반이 " + violations + "건 생겨요. 다시 확인해 주세요." : CHANGED_MEANWHILE;
     }
 
     /** 말로 바꾼 칸이 조건을 어기는데 "조건 무시하고 변경"로 확인받지 않았다(그사이 근무표가 바뀌었다). */

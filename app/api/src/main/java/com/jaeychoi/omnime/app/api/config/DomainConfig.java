@@ -552,6 +552,7 @@ import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAsks;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ConvertRosterGuest;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
@@ -4388,6 +4389,26 @@ public class DomainConfig {
                 rosterCalendar,
                 rosterEvents,
                 closeStaleRosterSwaps,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    ConvertRosterGuest convertRosterGuest(
+            Rosters rosters,
+            RosterGate rosterGate,
+            RosterTemplates rosterTemplates,
+            CheckRoster checkRoster,
+            RosterSolveRuns rosterSolveRuns,
+            RosterCalendar rosterCalendar,
+            RosterEvents rosterEvents) {
+        return new ConvertRosterGuest(
+                rosters,
+                rosterGate,
+                rosterTemplates,
+                checkRoster,
+                rosterSolveRuns,
+                rosterCalendar,
+                rosterEvents,
                 Clock.systemUTC());
     }
 
