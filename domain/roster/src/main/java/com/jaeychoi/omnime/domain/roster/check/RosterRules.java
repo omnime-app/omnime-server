@@ -60,7 +60,7 @@ public final class RosterRules {
     private final DemandTable demand;
     private final Map<UUID, RosterMember> members = new LinkedHashMap<>();
     private final MemberAccounts accounts;
-    /** 반드시 지킬 짝, 사람을 이 근무표의 근무 멤버 번호로 옮긴 것. 둘 중 하나라도 근무할 멤버가 아니면 빠진다(묻지 않는다). */
+    /** 반드시 지킬 짝(사람은 근무 멤버 번호). 둘 중 하나라도 근무할 멤버가 아니면 빠진다(묻지 않는다). */
     private final List<Pair> hardPairs;
 
     private final Set<String> openingShiftIds;
@@ -73,7 +73,7 @@ public final class RosterRules {
         this.demand = new DemandTable(rules, sheet.dayDemands(), sheet.holidays());
         sheet.members().forEach(member -> members.put(member.memberId(), member));
         this.accounts = MemberAccounts.of(sheet.members());
-        this.hardPairs = Pair.onMembers(rules.pairs(), sheet.members()).stream()
+        this.hardPairs = Pair.among(rules.pairs(), sheet.members()).stream()
                 .filter(Pair::hard)
                 .toList();
         List<ShiftType> dayShifts =
@@ -411,8 +411,15 @@ public final class RosterRules {
         }
         if (requests.has(member.memberId(), target.date(), RequestKind.UNAVAILABLE)) {
             // 정말 못 나오는 날이라 넣지 않는다 — 대신 그 사람에게 물어볼 수 있다(화면 5절).
+            // 임시 멤버는 물어볼 사람이 없다 — 모임장이 대신 입력한 "안 돼요"다.
             return new Candidate(
-                    member.memberId(), CandidateKind.CANNOT, count, List.of(), null, ViolationKind.UNAVAILABLE, true);
+                    member.memberId(),
+                    CandidateKind.CANNOT,
+                    count,
+                    List.of(),
+                    null,
+                    ViolationKind.UNAVAILABLE,
+                    !member.guest());
         }
         Set<ConditionViolation.Key> before = keys(violationsOf(member.memberId(), cells));
         List<ViolationKind> breaks = new ArrayList<>(newKinds(member.memberId(), with(cells, target), before));

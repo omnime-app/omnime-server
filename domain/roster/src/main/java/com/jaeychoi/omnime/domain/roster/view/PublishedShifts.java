@@ -81,11 +81,11 @@ record PublishedShifts(Roster roster, List<RosterMember> members, List<RosterAss
                 .findFirst();
     }
 
-    /** 근무 멤버 번호의 회원 번호 — 같은 칸 안의 사람 차례를 회원 번호로 맞춘다. */
+    /** 근무 멤버 번호의 응답 번호(회원 번호, 임시 멤버면 근무 멤버 번호) — 같은 칸 안의 사람 차례를 회원 번호로 맞춘다. */
     private UUID accountOf(UUID memberId) {
         return members.stream()
                 .filter(member -> member.memberId().equals(memberId))
-                .map(RosterMember::accountId)
+                .map(RosterMember::personId)
                 .findFirst()
                 .orElse(memberId);
     }

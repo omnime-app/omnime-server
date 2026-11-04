@@ -18,6 +18,7 @@ import com.jaeychoi.omnime.app.api.controller.RosterRequestController.RequestSta
 import com.jaeychoi.omnime.app.api.controller.RosterRequestController.RequestSubmission;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -93,12 +94,17 @@ public interface RosterRequestApiSpec {
 
     @Operation(
             summary = "신청 현황(모임장)",
-            description = "지금 근무할 멤버마다 보낸 때와 표시별 수·원하는 근무 수·하고 싶은 말. 모임장은 차단 관계여도 이름·사진을 본다." + OWNER_ERRORS)
+            description = "지금 근무할 멤버마다 보낸 때와 표시별 수·원하는 근무 수·하고 싶은 말. 모임장은 차단 관계여도 이름·사진을 본다."
+                    + " 임시 멤버도 줄에 든다(guest=true, userId = memberId, 이름은 근무표의 이름) — 모임장이 대신 입력하고"
+                    + " submittedCount·memberCount에 세지 않는다(\"아직\" 수에 들지 않는다)."
+                    + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "409", description = "직접 배정 근무표 (ROSTER_NOT_REQUESTS_MODE)")
     RequestStatusResponse getRequestStatus(Jwt accessToken, UUID rosterId);
 
-    @Operation(summary = "한 멤버의 신청(모임장)", description = "보내지 않았으면 빈 신청이다." + OWNER_ERRORS)
+    @Operation(
+            summary = "한 멤버의 신청(모임장)",
+            description = "보내지 않았으면 빈 신청이다. 임시 멤버는 userId 자리에 근무 멤버 번호를 보낸다(대신 입력 화면이 지금 신청을 읽는다)." + OWNER_ERRORS)
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @ApiResponse(responseCode = "400", description = "근무할 멤버가 아니다 (ROSTER_NOT_ROSTER_MEMBER)")
     @ApiResponse(responseCode = "409", description = "직접 배정 근무표 (ROSTER_NOT_REQUESTS_MODE)")
@@ -106,7 +112,7 @@ public interface RosterRequestApiSpec {
 
     @Operation(
             summary = "아직 안 한 멤버에게 다시 알리기",
-            description = "받는 중이고 마감 전에만. 보내지 않은 근무할 멤버(모임장 빼고)에게 \"{모임} {근무표} 신청을 기다리고 있어요."
+            description = "받는 중이고 마감 전에만. 보내지 않은 근무할 회원 멤버(모임장·임시 멤버 빼고)에게 \"{모임} {근무표} 신청을 기다리고 있어요."
                     + " {마감}까지 신청해 주세요.\" — 한 사람에게 하루(근무표 시간대의 날) 한 번(열쇠"
                     + " team:roster:{id}:requests-remind:{yyyy-MM-dd}:{user}). remindedCount는 이번에 알린 수다."
                     + OWNER_ERRORS)
@@ -115,6 +121,27 @@ public interface RosterRequestApiSpec {
             responseCode = "409",
             description = "ROSTER_NOT_REQUESTS_MODE · ROSTER_NOT_REQUESTING · ROSTER_REQUESTS_CLOSED")
     RemindResponse remindRequests(Jwt accessToken, UUID rosterId);
+
+    @Operation(
+            summary = "임시 멤버의 신청 대신 입력(모임장)",
+            description = "멤버의 신청 보내기(PUT /requests/me)와 같은 입력·검사로 임시 멤버의 신청을 통째로 바꾼다 — 모임장만, 임시 멤버만, 받는 중이고"
+                    + " 마감 전에만. 대신 입력하지 않은 임시 멤버는 보내지 않은 멤버처럼 모든 날이 괜찮은 것으로 계산한다. 임시 멤버에게는 알림이 없다."
+                    + OWNER_ERRORS)
+    @ApiResponse(responseCode = "200", description = "바꾼 신청")
+    @ApiResponse(
+            responseCode = "400",
+            description = "근무하는 이 근무표의 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER) · 회원 멤버임(ROSTER_NOT_GUEST) · 신청 보내기와 같은 검사"
+                    + " (ROSTER_INVALID_REQUEST · ROSTER_DATE_OUTSIDE_PERIOD · ROSTER_DUPLICATE_CELL · ROSTER_UNKNOWN_SHIFT ·"
+                    + " ROSTER_TOO_MANY_OFF_WISHES · ROSTER_TOO_MANY_UNAVAILABLE · ROSTER_INVALID_DESIRED_SHIFT_COUNT ·"
+                    + " ROSTER_REQUEST_NOTE_TOO_LONG)")
+    @ApiResponse(
+            responseCode = "409",
+            description = "ROSTER_NOT_REQUESTS_MODE · 받는 중이 아니거나 마감됨(ROSTER_REQUESTS_CLOSED)")
+    MemberRequestBody submitGuestRequest(
+            Jwt accessToken,
+            UUID rosterId,
+            @Parameter(description = "임시 멤버의 근무 멤버 번호") UUID memberId,
+            RequestSubmission request);
 
     @Operation(
             summary = "물어보기",

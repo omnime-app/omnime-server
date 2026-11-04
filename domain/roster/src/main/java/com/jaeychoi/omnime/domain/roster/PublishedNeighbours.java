@@ -65,7 +65,9 @@ public record PublishedNeighbours(List<Shift> shifts, Map<UUID, Set<LocalDate>> 
         /** 이 근무표의 멤버로 옮긴다. 이 근무표의 회원 멤버가 아닌 사람의 근무는 버린다. */
         public PublishedNeighbours forMembers(Collection<RosterMember> members) {
             Map<UUID, UUID> memberOfAccount = new HashMap<>();
-            members.forEach(member -> memberOfAccount.put(member.accountId(), member.memberId()));
+            members.stream()
+                    .filter(member -> !member.guest())
+                    .forEach(member -> memberOfAccount.put(member.accountId(), member.memberId()));
             List<Shift> mapped = shifts.stream()
                     .flatMap(shift -> Optional.ofNullable(memberOfAccount.get(shift.userId()))
                             .map(memberId -> new Shift(shift.rosterId(), memberId, shift.date(), shift.shift()))

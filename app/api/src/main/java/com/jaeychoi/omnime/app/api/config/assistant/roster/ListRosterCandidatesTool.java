@@ -100,9 +100,11 @@ public final class ListRosterCandidatesTool implements AgentTool {
             return RosterDesk.refusal(refused);
         }
         MemberAccounts accounts = found.accounts();
-        Map<UUID, String> names = desk.memberNames(found.candidates().stream()
-                .map(candidate -> accounts.userIdOf(candidate.memberId()))
-                .toList());
+        Map<UUID, String> names = desk.memberNames(
+                accounts,
+                found.candidates().stream()
+                        .map(candidate -> accounts.userIdOf(candidate.memberId()))
+                        .toList());
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("day", RosterDesk.dayLabel(date));
         fields.put(

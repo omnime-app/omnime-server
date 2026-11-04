@@ -148,7 +148,8 @@ final class RosterWorld {
 
     final RosterBlocks blocks = userId -> blocked.getOrDefault(userId, Set.of());
     final CloseStaleRosterSwaps staleSwaps = new CloseStaleRosterSwaps(swaps, swapEvents);
-    final EditRosterMembers members = new EditRosterMembers(rosters, gate, limits, calendar, events, staleSwaps, clock);
+    final EditRosterMembers members =
+            new EditRosterMembers(rosters, gate, templates, limits, calendar, events, staleSwaps, clock);
     final SetRosterDayDemand dayDemand = new SetRosterDayDemand(rosters, gate, limits, clock);
     final StartRosterEditing start = new StartRosterEditing(rosters, gate, check, clock);
     final AssignRosterShifts assign = new AssignRosterShifts(rosters, gate, check, limits, clock);

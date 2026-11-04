@@ -74,8 +74,8 @@ public final class GetRosterRequestsTool implements AgentTool {
                 return ToolOutput.of(List.of(desk.entityOf(seat, fields)));
             }
             RequestStatus status = requests.status(me, seat.roster().id());
-            Map<UUID, String> names = desk.memberNames(
-                    status.members().stream().map(status::accountOf).toList());
+            Map<UUID, String> names = desk.rosterNames(
+                    status.members().stream().map(status::memberOf).toList());
             Optional<String> said = input.text("name").filter(text -> !text.isBlank());
             if (said.isPresent()) {
                 RosterDesk.Who who = RosterDesk.who(said.get(), names);
@@ -98,15 +98,17 @@ public final class GetRosterRequestsTool implements AgentTool {
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("deadline", RosterDesk.when(status.roster().requestDeadline(), zone));
             fields.put("open", status.open());
-            fields.put("sent", status.submittedCount() + "/" + status.members().size());
+            // 임시 멤버는 모임장이 대신 입력한다 — 보낸 수·아직 안 보낸 사람에 세지 않는다(앱의 신청 현황과 같다).
+            fields.put("sent", status.submittedCount() + "/" + status.accountCount());
             List<String> notSent = status.members().stream()
-                    .filter(request -> !request.submitted())
+                    .filter(request -> !request.submitted() && !status.guest(request))
                     .map(request -> names.getOrDefault(status.accountOf(request), ""))
                     .toList();
             fields.put("not_sent", notSent);
             List<String> others = status.members().stream()
-                    .filter(request ->
-                            !request.submitted() && !status.accountOf(request).equals(me))
+                    .filter(request -> !request.submitted()
+                            && !status.guest(request)
+                            && !status.accountOf(request).equals(me))
                     .map(request -> names.getOrDefault(status.accountOf(request), ""))
                     .toList();
             return ToolOutput.of(List.of(desk.entityOf(seat, fields))).withOthersText(context, others);

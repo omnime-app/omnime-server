@@ -56,6 +56,7 @@ public class InMemoryRosters implements Rosters {
         return members.values().stream()
                 .map(rows -> rows.get(memberId))
                 .filter(java.util.Objects::nonNull)
+                .filter(member -> !member.guest())
                 .map(RosterMember::accountId)
                 .findFirst();
     }
@@ -182,7 +183,7 @@ public class InMemoryRosters implements Rosters {
             // 다른 근무표의 근무 멤버 번호는 이 근무표에서 뜻이 없다 — 회원 번호로 낸다(저장소와 같다).
             Map<UUID, UUID> working = new HashMap<>();
             members.get(roster.id()).values().stream()
-                    .filter(member -> !member.left())
+                    .filter(member -> !member.left() && !member.guest())
                     .forEach(member -> working.put(member.memberId(), member.accountId()));
             assignments.get(roster.id()).getOrDefault(roster.publishedRevision(), List.of()).stream()
                     .filter(cell -> working.containsKey(cell.memberId()))
@@ -271,17 +272,8 @@ public class InMemoryRosters implements Rosters {
         @Override
         public int markLeft(UUID memberId, int draftRevision, LocalDate from, LeftReason reason, Instant now) {
             RosterMember row = members.get(rosterId).get(memberId);
-            members.get(rosterId)
-                    .put(
-                            memberId,
-                            new RosterMember(
-                                    memberId,
-                                    row.accountId(),
-                                    row.positionIds(),
-                                    row.weeklyMaxDays(),
-                                    row.joined(),
-                                    now,
-                                    reason));
+            // 저장소처럼 빠진 때는 처음 한 번만 적는다(이미 빠진 줄이면 그대로).
+            members.get(rosterId).put(memberId, row.left() ? row : row.withLeft(now, reason));
             List<RosterAssignment> draft = cells(draftRevision);
             int before = draft.size();
             draft.removeIf(
@@ -296,23 +288,27 @@ public class InMemoryRosters implements Rosters {
         public void markRemovedRowTeamLeft(UUID memberId) {
             RosterMember row = members.get(rosterId).get(memberId);
             if (row != null && row.removed()) {
-                members.get(rosterId)
-                        .put(
-                                memberId,
-                                new RosterMember(
-                                        memberId,
-                                        row.accountId(),
-                                        row.positionIds(),
-                                        row.weeklyMaxDays(),
-                                        row.joined(),
-                                        row.leftAt(),
-                                        LeftReason.TEAM_LEFT));
+                members.get(rosterId).put(memberId, row.withLeft(row.leftAt(), LeftReason.TEAM_LEFT));
             }
+        }
+
+        @Override
+        public void replacePairs(List<com.jaeychoi.omnime.domain.roster.rules.Pair> pairs, Instant now) {
+            Roster roster = rosters.get(rosterId);
+            rosters.put(rosterId, roster.withRules(roster.rules().withPairs(pairs)));
         }
 
         @Override
         public void removeMember(UUID memberId, int draftRevision, Instant now) {
             members.get(rosterId).remove(memberId);
+            // 외래 키(CASCADE)처럼 그 사람이 든 짝도 사라진다.
+            Roster roster = rosters.get(rosterId);
+            rosters.put(
+                    rosterId,
+                    roster.withRules(roster.rules()
+                            .withPairs(roster.rules().pairs().stream()
+                                    .filter(pair -> !pair.involves(memberId))
+                                    .toList())));
             firstPublished.getOrDefault(rosterId, new HashMap<>()).remove(memberId);
             if (cells(draftRevision).removeIf(cell -> cell.memberId().equals(memberId))) {
                 draftChanged();

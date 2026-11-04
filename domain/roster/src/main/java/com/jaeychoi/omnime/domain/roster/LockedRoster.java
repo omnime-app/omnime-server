@@ -27,6 +27,12 @@ public interface LockedRoster {
     /** 근무할 멤버의 줄을 지우고 그 사람의 다듬기 칸을 지운다 — 게시 전의 근무표에서만(게시된 근무표는 {@link #markLeft}로 지난날을 남긴다). */
     void removeMember(UUID memberId, int draftRevision, Instant now);
 
+    /**
+     * 근무표의 짝을 통째로 바꾼다 — 사람은 이 근무표의 근무 멤버 번호다({@link com.jaeychoi.omnime.domain.roster.rules.Pair}). 차례는 목록
+     * 차례 그대로다. 부르는 쪽이 규칙 검사({@link com.jaeychoi.omnime.domain.roster.rules.RuleBook#withPairs})를 지난 목록을 넘긴다.
+     */
+    void replacePairs(List<com.jaeychoi.omnime.domain.roster.rules.Pair> pairs, Instant now);
+
     /** 그날의 특정 날 인원을 통째로 바꾼다. 비면 그날은 근무 규칙 그대로다. */
     void replaceDayDemand(LocalDate date, List<DayDemand> entries, Instant now);
 

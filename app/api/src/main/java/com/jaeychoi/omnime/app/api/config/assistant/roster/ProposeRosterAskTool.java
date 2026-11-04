@@ -83,8 +83,9 @@ public final class ProposeRosterAskTool implements AgentTool, ActionHandler {
         UUID me = context.principal().userId();
         try {
             Roster roster = seat.roster();
+            // 물어보기는 회원에게만 간다 — 임시 멤버는 물어볼 사람이 없어 이름 맞추기에서 뺀다(서버의 물어보기도 막는다).
             List<RosterMember> working = viewRosters.get(me, roster.id()).members().stream()
-                    .filter(member -> !member.left())
+                    .filter(member -> !member.left() && !member.guest())
                     .toList();
             Map<UUID, String> names = desk.memberNames(
                     working.stream().map(RosterMember::accountId).toList());

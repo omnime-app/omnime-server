@@ -68,8 +68,9 @@ public class AssignRosterShifts {
                     gate.writable(userId, rosterId);
                     RosterSnapshot snapshot = locked.snapshot();
                     Roster roster = requireEditing(snapshot.roster());
+                    // 앱은 칸 주인을 응답 번호로 보낸다 — 회원이면 회원 번호, 임시 멤버면 근무 멤버 번호.
                     Map<UUID, RosterMember> members = snapshot.members().stream()
-                            .collect(Collectors.toMap(RosterMember::accountId, Function.identity()));
+                            .collect(Collectors.toMap(RosterMember::personId, Function.identity()));
                     RosterInputs inputs = new RosterInputs(roster, limits);
                     SubmittedRequests requests = checkRoster.requestsOf(snapshot);
                     Set<MemberDay> days = new HashSet<>();
@@ -114,7 +115,7 @@ public class AssignRosterShifts {
     /**
      * 허용할 칸 하나 — 앱이 보내는 대로 회원 번호로 가리킨다.
      *
-     * @param userId 칸 주인의 회원 번호
+     * @param userId 칸 주인의 회원 번호(임시 멤버면 근무 멤버 번호)
      */
     public record CellRef(UUID userId, LocalDate date, String shiftId) {}
 
@@ -131,7 +132,7 @@ public class AssignRosterShifts {
                     Roster roster = requireEditing(snapshot.roster());
                     List<CellKey> keys = cells.stream()
                             .flatMap(cell -> snapshot
-                                    .memberOf(cell.userId())
+                                    .personOf(cell.userId())
                                     .map(member -> new CellKey(member.memberId(), cell.date(), cell.shiftId()))
                                     .stream())
                             .toList();

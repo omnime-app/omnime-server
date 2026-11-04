@@ -642,10 +642,9 @@ public final class ProposeRosterCellsTool implements AgentTool, ActionHandler {
         draft.members().stream()
                 .filter(member -> !member.left())
                 .forEach(member -> members.put(member.memberId(), member));
-        Map<UUID, String> userNames = desk.memberNames(
-                members.values().stream().map(RosterMember::accountId).toList());
+        Map<UUID, String> userNames = desk.rosterNames(members.values());
         Map<UUID, String> names = new LinkedHashMap<>();
-        members.values().forEach(member -> names.put(member.memberId(), userNames.get(member.accountId())));
+        members.values().forEach(member -> names.put(member.memberId(), userNames.get(member.personId())));
         return new Board(draft.roster(), members, names, userNames, base, draft.accounts());
     }
 

@@ -108,10 +108,10 @@ public class UpdateRoster {
         }
     }
 
-    /** 지금 근무할 멤버(떠나지 않은), 바꾼 사람 빼고. */
+    /** 지금 근무할 회원 멤버(떠나지 않은), 바꾼 사람 빼고 — 임시 멤버는 알림을 받지 않는다. */
     private static List<UUID> workingMembersBut(LockedRoster locked, UUID changedBy) {
         return locked.snapshot().members().stream()
-                .filter(member -> !member.left())
+                .filter(member -> !member.left() && !member.guest())
                 .map(RosterMember::accountId)
                 .filter(member -> !member.equals(changedBy))
                 .toList();

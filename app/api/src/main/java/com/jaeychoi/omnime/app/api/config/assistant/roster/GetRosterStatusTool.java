@@ -170,8 +170,7 @@ public final class GetRosterStatusTool implements AgentTool {
         RosterCheck warnings = check.warningsOf(table);
         List<RosterMember> working =
                 table.members().stream().filter(member -> !member.left()).toList();
-        Map<UUID, String> names =
-                desk.memberNames(working.stream().map(RosterMember::accountId).toList());
+        Map<UUID, String> names = desk.rosterNames(working);
         names.forEach((userId, name) -> {
             if (!userId.equals(me)) {
                 others.add(name);
@@ -318,14 +317,14 @@ public final class GetRosterStatusTool implements AgentTool {
     // ---- 세기 ----
 
     /** 한 사람의 그 기간 근무 — 근무한 날, 그중 토·일인 날, 야간 근무 수. */
-    /** @param userId 이 멤버의 회원 번호 — 이름을 찾는다 */
+    /** @param userId 이 멤버의 응답 번호(회원 번호, 임시 멤버면 근무 멤버 번호) — 이름을 찾는다 */
     record Count(UUID userId, int workDays, int weekendDays, int nightShifts) {}
 
     /** 근무할 멤버마다 — 근무일수 많은 차례(같으면 주말 많은 차례). 칸은 근무 멤버 번호로 가른다. */
     static List<Count> countsOf(RosterSnapshot table, List<RosterMember> working, LocalDate start, LocalDate end) {
         return working.stream()
                 .map(member -> countOf(
-                        member.accountId(),
+                        member.personId(),
                         table.assignments().stream()
                                 .filter(cell -> cell.memberId().equals(member.memberId()))
                                 .toList(),

@@ -37,7 +37,9 @@ public record RuleBook(
 
     static final int MAX_POSITIONS = 10;
     static final int MAX_SHIFTS = 6;
-    static final int MAX_PAIRS = 20;
+    /** 짝 수의 상한 — 근무 규칙과 근무표가 같다. */
+    public static final int MAX_PAIRS = 20;
+
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,40}");
 
     public RuleBook {
@@ -87,6 +89,11 @@ public record RuleBook(
             List<Pair> pairs,
             SwapRules swap) {
         return new RuleBook(CURRENT_VERSION, positions, shifts, demand, holidayMode, conditions, pairs, swap);
+    }
+
+    /** 짝만 바꾼 규칙(근무표의 짝 — 근무 멤버 번호). 형 검사를 다시 지난다. */
+    public RuleBook withPairs(List<Pair> newPairs) {
+        return new RuleBook(version, positions, shifts, demand, holidayMode, conditions, newPairs, swap);
     }
 
     private static void validate(

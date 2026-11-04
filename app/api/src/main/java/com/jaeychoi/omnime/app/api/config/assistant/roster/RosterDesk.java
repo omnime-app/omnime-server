@@ -50,6 +50,7 @@ import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.MemberAccounts;
 import com.jaeychoi.omnime.domain.roster.Roster;
 import com.jaeychoi.omnime.domain.roster.RosterAssignment;
+import com.jaeychoi.omnime.domain.roster.RosterMember;
 import com.jaeychoi.omnime.domain.roster.RosterMode;
 import com.jaeychoi.omnime.domain.roster.RosterNotFoundException;
 import com.jaeychoi.omnime.domain.roster.RosterStateException;
@@ -407,9 +408,50 @@ public final class RosterDesk {
     }
 
     /**
+     * 근무표 사람들(회원·임시 멤버)의 이름 — 응답 번호({@link RosterMember#personId}) 차례. 회원은 닉네임, 임시 멤버는 근무표의 이름(가릴 계정이
+     * 없다). 모임장으로 본다.
+     */
+    public Map<UUID, String> rosterNames(Collection<RosterMember> members) {
+        Map<UUID, String> found = names.of(members.stream()
+                .filter(member -> !member.guest())
+                .map(RosterMember::accountId)
+                .toList());
+        Map<UUID, String> ordered = new LinkedHashMap<>();
+        members.forEach(member -> ordered.put(
+                member.personId(), member.guest() ? member.guestName() : found.getOrDefault(member.accountId(), "")));
+        return ordered;
+    }
+
+    /** 응답 번호들의 이름 — 회원은 닉네임, 임시 멤버는 {@code accounts}의 이름. 모임장으로 본다. */
+    public Map<UUID, String> memberNames(MemberAccounts accounts, Collection<UUID> userIds) {
+        Map<UUID, String> found = memberNames(
+                userIds.stream().filter(userId -> !accounts.isGuest(userId)).toList());
+        Map<UUID, String> ordered = new LinkedHashMap<>();
+        userIds.forEach(userId ->
+                ordered.put(userId, accounts.guestName(userId).orElseGet(() -> found.getOrDefault(userId, ""))));
+        return ordered;
+    }
+
+    /**
      * 보는 사람에게 보이는 이름 — 모임장으로 보면 늘 이름, 아니면 차단 관계인 사람은 "멤버"(앱의 근무표 화면과 같다). 본인은 "나"가 아니라 이름이다.
      */
     Map<UUID, String> shownNames(UUID viewer, boolean asOwner, Collection<UUID> userIds) {
+        return shownNames(viewer, asOwner, MemberAccounts.NONE, userIds);
+    }
+
+    /** {@link #shownNames(UUID, boolean, Collection)}에 임시 멤버 이름을 얹는다 — 임시 멤버는 차단 가림이 없어 늘 이름이 보인다. */
+    Map<UUID, String> shownNames(UUID viewer, boolean asOwner, MemberAccounts accounts, Collection<UUID> userIds) {
+        Map<UUID, String> accountsShown = shownAccountNames(
+                viewer,
+                asOwner,
+                userIds.stream().filter(userId -> !accounts.isGuest(userId)).toList());
+        Map<UUID, String> shown = new LinkedHashMap<>();
+        userIds.forEach(userId ->
+                shown.put(userId, accounts.guestName(userId).orElseGet(() -> accountsShown.getOrDefault(userId, ""))));
+        return shown;
+    }
+
+    private Map<UUID, String> shownAccountNames(UUID viewer, boolean asOwner, Collection<UUID> userIds) {
         Map<UUID, String> all = memberNames(userIds);
         if (asOwner) {
             return all;

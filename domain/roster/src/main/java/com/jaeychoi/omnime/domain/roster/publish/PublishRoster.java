@@ -56,6 +56,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p><b>알림은 한 사람에게 게시 한 번에 한 통</b>(6절). 처음 든 멤버는 "올라왔어요", 근무가 바뀐 멤버는 "바뀌었어요", 빠진 멤버는 "빠졌어요".
  * 모임장(게시한 사람)과 이제 모임 멤버가 아닌 사람에게는 보내지 않는다. 커밋 뒤에 보내는 것은 {@link RosterEvents} 구현의 몫이다.
+ *
+ * <p><b>임시 멤버</b>(임시 멤버 서버 2)의 칸은 게시본에 들어 표에 보이지만 캘린더 일정·알림이 없다 — 받을 회원이 없다. 칸 바꾸기·근무 바꾸기
+ * 반영({@link #applyChange})도 같다.
  */
 @RequiredArgsConstructor
 public class PublishRoster {
@@ -107,8 +110,10 @@ public class PublishRoster {
         List<RosterMember> memberOrder =
                 snapshot.members().stream().filter(member -> !member.left()).toList();
         Set<UUID> members = memberOrder.stream().map(RosterMember::memberId).collect(Collectors.toSet());
+        Set<UUID> rows = snapshot.members().stream().map(RosterMember::memberId).collect(Collectors.toSet());
+        // 임시 멤버의 칸도 게시본에 든다(표에 보인다) — 캘린더 일정·알림만 없다(회원 번호가 없다, {@code accounts}에 들지 않는다).
         List<RosterAssignment> next = snapshot.assignments().stream()
-                .filter(cell -> accounts.containsKey(cell.memberId()))
+                .filter(cell -> rows.contains(cell.memberId()))
                 .toList();
         RosterDiff diff = RosterDiff.between(previous, next);
         boolean reminders = roster.remindersChangedSincePublish();
@@ -119,6 +124,9 @@ public class PublishRoster {
         int updated = 0;
         int removed = 0;
         for (LinkedCell kept : diff.unchanged()) {
+            if (!accounts.containsKey(kept.cell().memberId())) {
+                continue;
+            }
             if (kept.cell().date().isBefore(from)) {
                 // 지난날은 캘린더를 건드리지 않는다 — 이어진 일정을 그대로 잇는다.
                 if (kept.scheduleId() != null) {
@@ -143,7 +151,8 @@ public class PublishRoster {
             }
         }
         for (RosterDiff.Changed change : diff.changed()) {
-            if (change.after().date().isBefore(from)) {
+            if (change.after().date().isBefore(from)
+                    || !accounts.containsKey(change.after().memberId())) {
                 continue;
             }
             UUID scheduleId = change.before().scheduleId();
@@ -159,7 +168,7 @@ public class PublishRoster {
             }
         }
         for (RosterAssignment cell : diff.added()) {
-            if (cell.date().isBefore(from)) {
+            if (cell.date().isBefore(from) || !accounts.containsKey(cell.memberId())) {
                 continue;
             }
             if (relink(roster, cell, accounts, zone, retired, reminders, now, links)) {
@@ -254,6 +263,10 @@ public class PublishRoster {
             next.add(cell);
             if (swapId != null) {
                 marks.put(cell.key(), swapId);
+            }
+            if (!accounts.containsKey(cell.memberId())) {
+                // 임시 멤버의 칸 — 캘린더 일정을 만들 사람이 없다.
+                continue;
             }
             calendar.create(ShiftEntry.of(roster, cell, accounts.get(cell.memberId()), zone))
                     .ifPresent(scheduleId -> links.put(cell.key(), scheduleId));
@@ -412,7 +425,7 @@ public class PublishRoster {
         Map<UUID, List<ShiftDayChange>> changes = diff.dayChanges(roster.rules());
         for (RosterMember member : members) {
             UUID userId = member.accountId();
-            if (userId.equals(actor) || !team.memberIds().contains(userId)) {
+            if (member.guest() || userId.equals(actor) || !team.memberIds().contains(userId)) {
                 continue;
             }
             if (firstTime.contains(member.memberId())) {
@@ -432,10 +445,15 @@ public class PublishRoster {
         return notices;
     }
 
-    /** 근무 멤버 번호 → 회원 번호(빠진 줄 포함). 근무 일정의 주인과 알림을 받을 사람을 찾는다. */
+    /**
+     * 근무 멤버 번호 → 회원 번호(빠진 줄 포함). 근무 일정의 주인과 알림을 받을 사람을 찾는다. 임시 멤버는 들지 않는다 — 들지 않은 사람의 칸에는
+     * 캘린더 일정·알림이 없다.
+     */
     private static Map<UUID, UUID> accountsOf(RosterSnapshot snapshot) {
         Map<UUID, UUID> accounts = new HashMap<>();
-        snapshot.members().forEach(member -> accounts.put(member.memberId(), member.accountId()));
+        snapshot.members().stream()
+                .filter(member -> !member.guest())
+                .forEach(member -> accounts.put(member.memberId(), member.accountId()));
         return accounts;
     }
 

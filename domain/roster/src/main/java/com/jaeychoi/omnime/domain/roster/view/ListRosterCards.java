@@ -175,13 +175,24 @@ public class ListRosterCards {
                 : null;
         boolean requesting = state == RosterCardState.REQUESTING;
         Integer submitted = null;
+        Integer members = memberCount;
         Instant mine = null;
         if (requesting) {
             Optional<RosterSnapshot> snapshot = rosters.snapshot(roster.id());
             SubmittedRequests received = snapshot.map(check::requestsOf).orElse(SubmittedRequests.NONE);
-            submitted = (int) received.byMember().values().stream()
-                    .filter(MemberRequest::submitted)
+            // 신청 수는 회원 멤버만 센다 — 임시 멤버는 모임장이 대신 입력해 "N명 중 M명" 어디에도 들지 않는다(신청 현황과 같다).
+            Set<UUID> guests = snapshot.map(found -> found.guests().stream()
+                            .map(com.jaeychoi.omnime.domain.roster.RosterMember::memberId)
+                            .collect(java.util.stream.Collectors.toSet()))
+                    .orElse(Set.of());
+            submitted = (int) received.byMember().entrySet().stream()
+                    .filter(entry -> !guests.contains(entry.getKey()))
+                    .filter(entry -> entry.getValue().submitted())
                     .count();
+            members = snapshot.map(found -> (int) found.members().stream()
+                            .filter(member -> !member.left() && !member.guest())
+                            .count())
+                    .orElse(memberCount);
             mine = me == null
                     ? null
                     : snapshot.flatMap(found -> found.memberOf(me))
@@ -193,7 +204,7 @@ public class ListRosterCards {
                 roster,
                 state,
                 warnings,
-                requesting ? memberCount : null,
+                requesting ? members : null,
                 requesting ? roster.requestDeadline() : null,
                 null,
                 null,

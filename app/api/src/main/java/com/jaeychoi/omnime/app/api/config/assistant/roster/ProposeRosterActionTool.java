@@ -147,8 +147,9 @@ public final class ProposeRosterActionTool implements AgentTool, ActionHandler {
                     roster.id(), roster.status(), RosterStateException.Reason.REQUESTS_CLOSED));
         }
         RequestStatus status = requests.status(me, roster.id());
+        // 임시 멤버는 다시 알리기 대상이 아니다(모임장이 대신 입력한다) — "아직" 수에도 세지 않는다.
         List<UUID> notSent = status.members().stream()
-                .filter(request -> !request.submitted())
+                .filter(request -> !request.submitted() && !status.guest(request))
                 .map(status::accountOf)
                 .filter(userId -> !userId.equals(me))
                 .toList();
@@ -156,7 +157,7 @@ public final class ProposeRosterActionTool implements AgentTool, ActionHandler {
             return RosterDesk.refusal("EVERYONE_SENT", "모두 신청했어요.");
         }
         shown.put("sent", status.submittedCount())
-                .put("members", status.members().size())
+                .put("members", status.accountCount())
                 .put("notSent", notSent.size())
                 .put("deadline", roster.requestDeadline().toString());
         shown.putPOJO("notSentNames", desk.memberNames(notSent).values());

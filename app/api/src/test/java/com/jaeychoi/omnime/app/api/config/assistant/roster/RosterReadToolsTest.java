@@ -110,6 +110,60 @@ class RosterReadToolsTest {
                 .contains("ONLY_THE_GROUP_LEADER");
     }
 
+    /**
+     * 임시 멤버(임시 멤버 서버 2)가 있어도 도구가 깨지지 않는다 — 이름으로 보이고, 신청은 "아직" 수·명단에 들지 않고(모임장이 대신 입력), 물어볼 수
+     * 없다.
+     */
+    @Test
+    void guestsShowByNameAndAreNeverCountedAsNotSentOrAskable() {
+        com.jaeychoi.omnime.domain.roster.RosterMember requestingGuest =
+                com.jaeychoi.omnime.domain.roster.RosterMember.newGuest(
+                        "유진",
+                        List.of(RosterAgentWorld.BARISTA),
+                        null,
+                        com.jaeychoi.omnime.domain.roster.MemberJoin.START);
+        world.rosters.locked(world.requesting.id(), locked -> {
+            locked.saveMember(requestingGuest, RosterAgentWorld.NOW);
+            return true;
+        });
+        com.jaeychoi.omnime.domain.roster.RosterMember publishedGuest =
+                com.jaeychoi.omnime.domain.roster.RosterMember.newGuest(
+                        "유진",
+                        List.of(RosterAgentWorld.BARISTA),
+                        null,
+                        com.jaeychoi.omnime.domain.roster.MemberJoin.START);
+        world.rosters.locked(world.published.id(), locked -> {
+            locked.saveMember(publishedGuest, RosterAgentWorld.NOW);
+            return true;
+        });
+        world.editCells.applyPublished(
+                world.owner,
+                world.published.id(),
+                new com.jaeychoi.omnime.domain.roster.check.CellChange(
+                        List.of(),
+                        List.of(com.jaeychoi.omnime.domain.roster.RosterAssignment.manual(
+                                publishedGuest.memberId(),
+                                LocalDate.of(2026, 12, 12),
+                                RosterAgentWorld.CLOSE,
+                                RosterAgentWorld.BARISTA))),
+                true);
+
+        String requests = world.call(world.owner, "신청 누가 안 했어?", "get_roster_requests", "{}")
+                .content();
+        String day = world.call(world.owner, "12일 근무 누구야?", "get_roster_day", "{\"date\":\"2026-12-12\"}")
+                .content();
+        String candidates = world.call(
+                        world.owner,
+                        "13일 오픈 누가 할 수 있어?",
+                        "list_roster_candidates",
+                        "{\"date\":\"2026-12-13\",\"shift\":\"오픈\",\"position\":\"바리스타\"}")
+                .content();
+
+        assertThat(requests).contains("\"sent\":\"0/9\"").doesNotContain("유진");
+        assertThat(day).contains("유진");
+        assertThat(candidates).contains("유진");
+    }
+
     @Test
     void theLeaderSeesWhoHasNotSentAndAMemberSeesOnlyTheirOwn() {
         String leader = world.call(world.owner, "신청 누가 안 했어?", "get_roster_requests", "{}")

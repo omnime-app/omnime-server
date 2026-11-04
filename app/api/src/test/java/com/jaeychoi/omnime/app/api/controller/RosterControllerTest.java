@@ -205,6 +205,7 @@ class RosterControllerTest {
     private final EditRosterMembers members = new EditRosterMembers(
             rosters,
             gate,
+            templates,
             limits,
             calendar,
             announced::add,
@@ -353,6 +354,130 @@ class RosterControllerTest {
                 .andExpect(jsonPath("$.code").value("ROSTER_MEMBER_LIMIT"))
                 .andExpect(jsonPath("$.message").value("근무표마다 최대 20명까지 추가할 수 있어요."))
                 .andExpect(jsonPath("$.details[0].limit").value(20));
+    }
+
+    /** 임시 멤버(임시 멤버 서버 2) — 응답의 userId는 근무 멤버 번호, guest: true, 이름은 근무표의 이름. 칸·짝도 같은 번호로 싣는다. */
+    @Test
+    void createsGuestsAndShowsThemWithMemberIdsAndTheGuestFlag() throws Exception {
+        String templateId = createTemplate();
+        UUID minji = PEOPLE.get(0);
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"title": "12월 근무표", "startDate": "2026-12-01", "endDate": "2026-12-31", "mode": "DIRECT",
+                                 "templateId": "%s", "members": [{"userId": "%s", "positionIds": ["barista"]}],
+                                 "guests": [{"name": " 유진 ", "positionIds": ["barista"], "weeklyMaxDays": 3}],
+                                 "guestPairs": [{"kind": "TOGETHER", "first": {"guestName": "유진"},
+                                                 "second": {"userId": "%s"}}]}
+                                """
+                                        .formatted(templateId, minji, minji)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.members.length()").value(2))
+                .andExpect(jsonPath("$.members[?(@.guest == true)].name").value("유진"))
+                .andExpect(jsonPath("$.members[?(@.guest == false)].userId").value(minji.toString()))
+                .andExpect(jsonPath("$.rules.pairs[0].firstGuest").value(true))
+                .andExpect(jsonPath("$.rules.pairs[0].secondGuest").value(false))
+                .andExpect(jsonPath("$.rules.pairs[0].second").value(minji.toString()))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        com.fasterxml.jackson.databind.JsonNode roster = json.readTree(created);
+        String rosterId = roster.get("id").asText();
+        com.fasterxml.jackson.databind.JsonNode guest = null;
+        for (com.fasterxml.jackson.databind.JsonNode member : roster.get("members")) {
+            if (member.get("guest").asBoolean()) {
+                guest = member;
+            }
+        }
+        String guestId = guest.get("memberId").asText();
+        assertThat(guest.get("userId").asText()).isEqualTo(guestId);
+        assertThat(roster.get("rules").get("pairs").get(0).get("first").asText())
+                .isEqualTo(guestId);
+        for (UUID more : PEOPLE.subList(1, 4)) {
+            as(OWNER)
+                    .perform(put("/v1/rosters/" + rosterId + "/members/" + more)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"positionIds\": [\"barista\"]}"))
+                    .andExpect(status().isOk());
+        }
+
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/guests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"유진\", \"positionIds\": [\"barista\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_DUPLICATE_GUEST_NAME"))
+                .andExpect(jsonPath("$.message").value("같은 이름의 임시 멤버가 이미 있어요."));
+        String added = as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/guests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"다은\", \"positionIds\": [\"barista\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.guest").value(true))
+                .andExpect(jsonPath("$.name").value("다은"))
+                .andExpect(jsonPath("$.photoUrl").doesNotExist())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String daeunId = json.readTree(added).get("memberId").asText();
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/guests/" + daeunId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"김다은\", \"positionIds\": [], \"weeklyMaxDays\": 2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("김다은"))
+                .andExpect(jsonPath("$.weeklyMaxDays").value(2));
+        as(PEOPLE.get(1))
+                .perform(post("/v1/rosters/" + rosterId + "/guests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"하은\"}"))
+                .andExpect(status().isForbidden());
+
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/guest-pairs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"pairs": [{"kind": "APART", "first": {"memberId": "%s"}, "second": {"memberId": "%s"}}]}
+                                """
+                                        .formatted(guestId, daeunId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rules.pairs.length()").value(1))
+                .andExpect(jsonPath("$.rules.pairs[0].kind").value("APART"))
+                .andExpect(jsonPath("$.rules.pairs[0].firstMemberId").value(guestId));
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/guest-pairs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"pairs": [{"kind": "APART", "first": {"userId": "%s"}, "second": {"userId": "%s"}}]}
+                                """
+                                        .formatted(minji, PEOPLE.get(1))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_RULES_INVALID_PAIR"));
+
+        as(OWNER).perform(post("/v1/rosters/" + rosterId + "/start")).andExpect(status().isOk());
+        as(OWNER)
+                .perform(put("/v1/rosters/" + rosterId + "/assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(paint(UUID.fromString(guestId), "2026-12-01")))
+                .andExpect(status().isOk());
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignments[0].userId").value(guestId))
+                .andExpect(jsonPath("$.assignments[0].memberId").value(guestId))
+                .andExpect(jsonPath("$.assignments[0].guest").value(true));
+
+        as(OWNER)
+                .perform(delete("/v1/rosters/" + rosterId + "/guests/" + daeunId))
+                .andExpect(status().isNoContent());
+        as(OWNER)
+                .perform(delete("/v1/rosters/" + rosterId + "/guests/" + daeunId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_ROSTER_MEMBER"));
     }
 
     @Test

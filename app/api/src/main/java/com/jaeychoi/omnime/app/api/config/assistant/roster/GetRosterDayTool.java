@@ -78,7 +78,7 @@ public final class GetRosterDayTool implements AgentTool {
         }
         MemberAccounts accounts = day.today().accounts();
         List<UUID> people = peopleOf(day.today(), accounts);
-        Map<UUID, String> names = desk.shownNames(me, day.owner(), people);
+        Map<UUID, String> names = desk.shownNames(me, day.owner(), accounts, people);
         List<Map<String, Object>> shifts = new ArrayList<>();
         for (TodayShifts.Shift shift : day.today().shifts()) {
             if (!wanted.isEmpty() && !wanted.contains(shift.shift().id())) {

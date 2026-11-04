@@ -221,7 +221,7 @@ class RosterSwapControllerTest {
     private final RosterController rosterController = new RosterController(
             new CreateRoster(rosters, templates, teams, limits, owner -> 500, clock),
             new ViewRosters(rosters, teams, gate),
-            new EditRosterMembers(rosters, gate, limits, calendar, RosterEvents.NONE, staleSwaps, clock),
+            new EditRosterMembers(rosters, gate, templates, limits, calendar, RosterEvents.NONE, staleSwaps, clock),
             new SetRosterDayDemand(rosters, gate, limits, clock),
             new StartRosterEditing(rosters, gate, check, clock),
             assign,

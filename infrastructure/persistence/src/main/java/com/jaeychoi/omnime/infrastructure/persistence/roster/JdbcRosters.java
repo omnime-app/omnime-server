@@ -40,6 +40,7 @@ import com.jaeychoi.omnime.domain.roster.RosterStatus;
 import com.jaeychoi.omnime.domain.roster.RosterSummary;
 import com.jaeychoi.omnime.domain.roster.Rosters;
 import com.jaeychoi.omnime.domain.roster.ScheduledShift;
+import com.jaeychoi.omnime.domain.roster.rules.Pair;
 import com.jaeychoi.omnime.domain.roster.rules.RuleBook;
 import com.jaeychoi.omnime.domain.roster.rules.ShiftType;
 import com.jaeychoi.omnime.support.common.UuidV7;
@@ -116,6 +117,7 @@ final class JdbcRosters implements Rosters {
             for (RosterMember member : members) {
                 upsertMember(roster.id(), ids, member, roster.createdAt());
             }
+            rules.insertPairs(roster.id(), roster.rules().pairs());
             insertDayDemands(roster.id(), ids, dayDemands);
         });
     }
@@ -371,10 +373,10 @@ final class JdbcRosters implements Rosters {
     private RosterSnapshot snapshotOf(Roster roster, boolean published) {
         MapSqlParameterSource params = new MapSqlParameterSource("id", roster.id());
         List<RosterMember> members = jdbc.query(
-                "SELECT m.*, ma.user_id AS account_id, " + RosterRows.MEMBER_POSITION_KEYS + ", "
-                        + RosterRows.MEMBER_LEFT_REASON
-                        + " FROM roster_members m JOIN rosters r ON r.id = m.roster_id" + RosterRows.MEMBER_ACCOUNT_JOIN
-                        + " WHERE m.roster_id = :id ORDER BY m.added_at, ma.user_id",
+                "SELECT m.*, ma.user_id AS account_id, mg.name AS guest_name, " + RosterRows.MEMBER_POSITION_KEYS
+                        + ", " + RosterRows.MEMBER_LEFT_REASON
+                        + " FROM roster_members m JOIN rosters r ON r.id = m.roster_id" + RosterRows.MEMBER_KIND_JOIN
+                        + " WHERE m.roster_id = :id ORDER BY m.added_at, ma.user_id, m.member_id",
                 params,
                 (rs, i) -> RosterRows.member(rs));
         List<DayDemand> dayDemands = jdbc.query(
@@ -491,17 +493,30 @@ final class JdbcRosters implements Rosters {
                         .addValue("weeklyMax", member.weeklyMaxDays())
                         .addValue("joined", member.joined().name())
                         .addValue("now", now.atOffset(ZoneOffset.UTC)));
-        // 회원 줄은 처음 넣을 때 한 번 — 근무 멤버 번호와 회원 번호의 짝은 바뀌지 않는다. 같은 회원이 다른 번호로 오면 (roster_id, user_id)
-        // 유일이 막는다(다시 넣는 사람은 도메인이 옛 번호를 쓴다).
-        jdbc.update(
-                """
-                INSERT INTO roster_member_accounts (roster_id, member_id, user_id)
-                VALUES (:roster, :member, :user)
-                ON CONFLICT (roster_id, member_id) DO NOTHING
-                """,
-                new MapSqlParameterSource("roster", rosterId)
-                        .addValue("member", member.memberId())
-                        .addValue("user", member.accountId()));
+        if (member.guest()) {
+            // 임시 멤버 이름은 고칠 수 있다. 같은 근무표의 같은 이름은 (roster_id, name) 유일이 막는다(도메인이 잠근 채 먼저 본다).
+            jdbc.update(
+                    """
+                    INSERT INTO roster_member_guests (roster_id, member_id, name)
+                    VALUES (:roster, :member, :name)
+                    ON CONFLICT (roster_id, member_id) DO UPDATE SET name = EXCLUDED.name
+                    """,
+                    new MapSqlParameterSource("roster", rosterId)
+                            .addValue("member", member.memberId())
+                            .addValue("name", member.guestName()));
+        } else {
+            // 회원 줄은 처음 넣을 때 한 번 — 근무 멤버 번호와 회원 번호의 짝은 바뀌지 않는다. 같은 회원이 다른 번호로 오면 (roster_id, user_id)
+            // 유일이 막는다(다시 넣는 사람은 도메인이 옛 번호를 쓴다).
+            jdbc.update(
+                    """
+                    INSERT INTO roster_member_accounts (roster_id, member_id, user_id)
+                    VALUES (:roster, :member, :user)
+                    ON CONFLICT (roster_id, member_id) DO NOTHING
+                    """,
+                    new MapSqlParameterSource("roster", rosterId)
+                            .addValue("member", member.memberId())
+                            .addValue("user", member.accountId()));
+        }
         MapSqlParameterSource who = new MapSqlParameterSource("roster", rosterId).addValue("member", member.memberId());
         jdbc.update("DELETE FROM roster_member_positions WHERE roster_id = :roster AND member_id = :member", who);
         List<String> positions = member.positionIds();
@@ -568,6 +583,12 @@ final class JdbcRosters implements Rosters {
             // 회원 줄·포지션·신청은 근무 멤버 외래 키(CASCADE)로 함께 사라진다.
             jdbc.update("DELETE FROM roster_members WHERE roster_id = :roster AND member_id = :member", params);
             draftChanged(emptied);
+            touch(now);
+        }
+
+        @Override
+        public void replacePairs(List<Pair> pairs, Instant now) {
+            rules.insertPairs(rosterId, pairs);
             touch(now);
         }
 
