@@ -62,10 +62,12 @@ import com.jaeychoi.omnime.domain.roster.ask.InMemoryRosterAsks;
 import com.jaeychoi.omnime.domain.roster.ask.RosterAsk;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ConvertRosterGuest;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DayChange;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
+import com.jaeychoi.omnime.domain.roster.manage.EditRosterMembers;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
 import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
@@ -76,6 +78,7 @@ import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterGuestConverted;
 import com.jaeychoi.omnime.domain.roster.request.InMemoryRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.MemberRequest;
 import com.jaeychoi.omnime.domain.roster.request.RequestDay;
@@ -195,7 +198,18 @@ final class RosterAgentWorld {
     final CheckRoster check = new CheckRoster(rosters, gate, (from, to) -> Set.of(), requests);
 
     final List<RosterAnnouncement> announced = new ArrayList<>();
-    final RosterEvents events = announced::add;
+    final List<RosterGuestConverted> converted = new ArrayList<>();
+    final RosterEvents events = new RosterEvents() {
+        @Override
+        public void announce(RosterAnnouncement announcement) {
+            announced.add(announcement);
+        }
+
+        @Override
+        public void guestConverted(RosterGuestConverted conversion) {
+            converted.add(conversion);
+        }
+    };
     final List<String> swapNotices = new ArrayList<>();
     final RosterSwapEvents swapEvents = new RosterSwapEvents() {
         @Override
@@ -280,6 +294,10 @@ final class RosterAgentWorld {
             new AskRosterMember(rosters, gate, teams, asks, requests, requestEvents, queueSolve, clock);
     final UpdateRoster update = new UpdateRoster(rosters, gate, userId -> 500, requestEvents, clock);
     final DeleteRoster delete = new DeleteRoster(rosters, gate, calendar, staleSwaps, clock);
+    final EditRosterMembers members =
+            new EditRosterMembers(rosters, gate, templates, limits, calendar, events, staleSwaps, clock);
+    final ConvertRosterGuest convert =
+            new ConvertRosterGuest(rosters, gate, templates, check, solveRuns, calendar, events, clock);
 
     final StartRosterEditing startEditing = new StartRosterEditing(rosters, gate, check, clock);
     final ListRosterTemplates listTemplates = new ListRosterTemplates(templates, teams);
@@ -363,6 +381,8 @@ final class RosterAgentWorld {
                         desk, requestStatus, window, startSolve, check, publish, delete, viewPublished, clock),
                 new ProposeRosterDeadlineTool(desk, requestStatus, update, clock),
                 new ProposeRosterAskTool(desk, viewRosters, check, ask),
+                new ProposeRosterGuestTool(desk, viewRosters, members, limits),
+                new ProposeRosterGuestConversionTool(desk, viewRosters, convert),
                 new ProposeRosterSwapDecisionTool(desk, viewSwaps, answerSwap),
                 new ProposeRosterSwapTool(desk, viewPublished, requestSwap),
                 new ProposeRosterSwapAnswerTool(desk, viewSwaps, answerSwap),

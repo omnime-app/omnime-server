@@ -125,6 +125,8 @@ import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskAnswe
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterCellsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterDeadlineTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterGuestConversionTool;
+import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterGuestTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterOwnerAlertTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
 import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
@@ -5880,6 +5882,21 @@ public class DomainConfig {
     ProposeRosterDeadlineTool proposeRosterDeadlineTool(
             RosterDesk agentRosterDesk, ViewRosterRequests viewRosterRequests, UpdateRoster updateRoster) {
         return new ProposeRosterDeadlineTool(agentRosterDesk, viewRosterRequests, updateRoster, Clock.systemUTC());
+    }
+
+    @Bean
+    ProposeRosterGuestTool proposeRosterGuestTool(
+            RosterDesk agentRosterDesk,
+            ViewRosters viewRosters,
+            EditRosterMembers editRosterMembers,
+            RosterLimits rosterLimits) {
+        return new ProposeRosterGuestTool(agentRosterDesk, viewRosters, editRosterMembers, rosterLimits);
+    }
+
+    @Bean
+    ProposeRosterGuestConversionTool proposeRosterGuestConversionTool(
+            RosterDesk agentRosterDesk, ViewRosters viewRosters, ConvertRosterGuest convertRosterGuest) {
+        return new ProposeRosterGuestConversionTool(agentRosterDesk, viewRosters, convertRosterGuest);
     }
 
     @Bean

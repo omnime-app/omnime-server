@@ -85,6 +85,19 @@ final class RosterSession {
         }
     }
 
+    /**
+     * 임시 멤버(임시 멤버 서버 3) — Omnime을 쓰지 않는 사람을 이 근무표에만 이름으로 넣는다. 포지션은 말한 이름 그대로 두고 근무 규칙이 정해진
+     * 뒤에 id로 옮긴다(비면 모든 포지션).
+     *
+     * @param saidPositions 말한 포지션 이름. "ALL"이거나 비면 모든 포지션
+     * @param weeklyMaxDays 주간 최대 근무일수. 비면 근무 조건 그대로
+     */
+    record Guest(String name, List<String> saidPositions, Integer weeklyMaxDays) {
+        Guest {
+            saidPositions = List.copyOf(saidPositions == null ? List.of() : saidPositions);
+        }
+    }
+
     /** 특정 날 인원 — 근무표에 들어갈 그대로(근무 시간대·포지션 id, 그날 그 칸의 인원). */
     record DayNeed(LocalDate date, String shiftId, String positionId, int count) {}
 
@@ -116,6 +129,8 @@ final class RosterSession {
     List<Member> members = new ArrayList<>();
     /** 근무할 멤버를 어디서 왔나 — LAST_ROSTER(지난 근무표)·TEAM(모임 전원)·SAID(말한 이름). 비면 아직 채우지 않았다. */
     String membersFrom;
+
+    List<Guest> guests = new ArrayList<>();
 
     LocalDate start;
     LocalDate end;
@@ -220,6 +235,15 @@ final class RosterSession {
                 member.saidPositions().forEach(said::add);
             }
         });
+        ArrayNode guestsNode = node.putArray("guests");
+        guests.forEach(guest -> {
+            ObjectNode g = guestsNode.addObject().put("name", guest.name());
+            if (guest.weeklyMaxDays() != null) {
+                g.put("weeklyMaxDays", guest.weeklyMaxDays());
+            }
+            ArrayNode said = g.putArray("saidPositions");
+            guest.saidPositions().forEach(said::add);
+        });
         ArrayNode needs = node.putArray("dayNeeds");
         dayNeeds.forEach(need -> needs.addObject()
                 .put("date", need.date().toString())
@@ -298,6 +322,16 @@ final class RosterSession {
                     positions,
                     member.path("positionsKnown").asBoolean(false),
                     said));
+        });
+        node.path("guests").forEach(guest -> {
+            List<String> said = new ArrayList<>();
+            guest.path("saidPositions").forEach(name -> said.add(name.asText()));
+            session.guests.add(new Guest(
+                    guest.path("name").asText(""),
+                    said,
+                    guest.hasNonNull("weeklyMaxDays")
+                            ? guest.get("weeklyMaxDays").asInt()
+                            : null));
         });
         node.path("dayNeeds")
                 .forEach(need -> session.dayNeeds.add(new DayNeed(
