@@ -89,7 +89,7 @@ public class EditRosterMembers {
                     }
                     locked.saveMember(member, now);
                     if (existing == null || existing.left()) {
-                        copyTemplatePairs(locked, roster, member, now);
+                        copyTemplatePairs(templates, locked, roster, member, now);
                     }
                     return member;
                 })
@@ -362,9 +362,10 @@ public class EditRosterMembers {
     /**
      * 근무표를 만들 때 근무 규칙의 짝은 둘 다 근무할 멤버인 것만 담긴다 — 나중에 든 사람의 짝은 그때 빠졌다. 근무 규칙의 지금 판에서 그 사람이 든 짝 중
      * 상대도 지금 근무할 회원 멤버인 것을 근무 멤버 번호로 옮겨 뒤에 붙인다. 같은 두 사람·같은 종류의 짝이 이미 있으면 건너뛰고, 짝 상한
-     * ({@link RuleBook#MAX_PAIRS})에서 멈춘다.
+     * ({@link RuleBook#MAX_PAIRS})에서 멈춘다. 임시 멤버를 회원으로 전환할 때({@link ConvertRosterGuest})도 같은 길이다.
      */
-    private void copyTemplatePairs(LockedRoster locked, Roster roster, RosterMember added, Instant now) {
+    static void copyTemplatePairs(
+            RosterTemplates templates, LockedRoster locked, Roster roster, RosterMember added, Instant now) {
         if (added.accountId() == null || roster.templateId() == null) {
             return;
         }

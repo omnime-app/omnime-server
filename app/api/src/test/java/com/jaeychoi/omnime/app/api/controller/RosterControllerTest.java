@@ -45,6 +45,7 @@ import com.jaeychoi.omnime.domain.roster.ask.AskRosterMember;
 import com.jaeychoi.omnime.domain.roster.ask.InMemoryRosterAsks;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ConvertRosterGuest;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
 import com.jaeychoi.omnime.domain.roster.manage.EditRosterCells;
@@ -277,7 +278,8 @@ class RosterControllerTest {
                     check,
                     new PublishRoster(rosters, gate, check, calendar, announced::add, clock),
                     limits,
-                    clock));
+                    clock),
+            new ConvertRosterGuest(rosters, gate, templates, check, solveRuns, calendar, announced::add, clock));
     private final RosterRequestController requestController = new RosterRequestController(
             new RosterRequestWindow(rosters, gate, teams, check, requests, requestEvents, queueSolve, clock),
             new SubmitRosterRequest(rosters, teams, requests, clock),
@@ -476,6 +478,73 @@ class RosterControllerTest {
                 .andExpect(status().isNoContent());
         as(OWNER)
                 .perform(delete("/v1/rosters/" + rosterId + "/guests/" + daeunId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_NOT_ROSTER_MEMBER"));
+    }
+
+    /** 회원으로 전환(임시 멤버 서버 3) — 미리 보기의 수, 확인한 위반 수, 같은 근무 멤버 번호로 회원 줄, 다시 보내도 그대로. */
+    @Test
+    void convertsAGuestIntoATeamMemberKeepingTheMemberId() throws Exception {
+        String templateId = createTemplate();
+        UUID minji = PEOPLE.get(0);
+        UUID kim = PEOPLE.get(5);
+        String created = as(OWNER)
+                .perform(post("/v1/teams/" + TEAM + "/rosters")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"title": "12월 근무표", "startDate": "2026-12-01", "endDate": "2026-12-31", "mode": "DIRECT",
+                                 "templateId": "%s", "members": [{"userId": "%s", "positionIds": ["barista"]}],
+                                 "guests": [{"name": "유진", "positionIds": ["barista"]}]}
+                                """
+                                        .formatted(templateId, minji)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        com.fasterxml.jackson.databind.JsonNode roster = json.readTree(created);
+        String rosterId = roster.get("id").asText();
+        String guestId = null;
+        for (com.fasterxml.jackson.databind.JsonNode member : roster.get("members")) {
+            if (member.get("guest").asBoolean()) {
+                guestId = member.get("memberId").asText();
+            }
+        }
+
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId + "/members/" + guestId + "/conversion")
+                        .param("targetUserId", kim.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(false))
+                .andExpect(jsonPath("$.upcomingShifts").value(0))
+                .andExpect(jsonPath("$.violations.length()").value(0));
+        as(OWNER)
+                .perform(post("/v1/rosters/" + rosterId + "/members/" + guestId + "/convert")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetUserId\": \"%s\"}".formatted(minji)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROSTER_ALREADY_ROSTER_MEMBER"))
+                .andExpect(jsonPath("$.message").value("이미 이 근무표에 있는 멤버예요."));
+        as(PEOPLE.get(1))
+                .perform(post("/v1/rosters/" + rosterId + "/members/" + guestId + "/convert")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetUserId\": \"%s\"}".formatted(kim)))
+                .andExpect(status().isForbidden());
+
+        for (int repeat = 0; repeat < 2; repeat++) {
+            as(OWNER)
+                    .perform(post("/v1/rosters/" + rosterId + "/members/" + guestId + "/convert")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"targetUserId\": \"%s\", \"seenViolations\": 0}".formatted(kim)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.members.length()").value(2))
+                    .andExpect(jsonPath("$.members[?(@.guest == true)]").isEmpty())
+                    .andExpect(jsonPath("$.members[?(@.memberId == '%s')].userId".formatted(guestId))
+                            .value(kim.toString()));
+        }
+        as(OWNER)
+                .perform(get("/v1/rosters/" + rosterId + "/members/" + minji + "/conversion")
+                        .param("targetUserId", PEOPLE.get(6).toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ROSTER_NOT_ROSTER_MEMBER"));
     }

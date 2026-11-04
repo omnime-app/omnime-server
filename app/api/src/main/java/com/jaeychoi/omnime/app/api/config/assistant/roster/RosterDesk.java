@@ -63,6 +63,7 @@ import com.jaeychoi.omnime.domain.roster.ask.RosterAskNotFoundException;
 import com.jaeychoi.omnime.domain.roster.check.ConditionViolation;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.check.ViolationKind;
+import com.jaeychoi.omnime.domain.roster.manage.RosterConversionUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.manage.RosterEditBreaksConditionsException;
 import com.jaeychoi.omnime.domain.roster.publish.RosterWarningsUnconfirmedException;
 import com.jaeychoi.omnime.domain.roster.rules.Position;
@@ -992,6 +993,10 @@ public final class RosterDesk {
                     "ROSTER_SWAP_BREAKS_CONDITIONS", "바꾸면 근무 조건을 어겨요.");
             case RosterEditBreaksConditionsException breaks -> refusal(
                     "ROSTER_EDIT_BREAKS_CONDITIONS", RosterErrorSentences.EDIT_BREAKS_CONDITIONS);
+            case RosterConversionUnconfirmedException unconfirmed -> refusal(
+                    "ROSTER_CONVERSION_UNCONFIRMED",
+                    RosterErrorSentences.conversionUnconfirmed(
+                            unconfirmed.violations().size()));
             case RosterPrecheckFailedException precheck -> refusal(
                     "ROSTER_PRECHECK_FAILED", "근무할 멤버가 부족해요. 사전 점검을 확인해 주세요.");
             case RosterWarningsUnconfirmedException warnings -> refusal(

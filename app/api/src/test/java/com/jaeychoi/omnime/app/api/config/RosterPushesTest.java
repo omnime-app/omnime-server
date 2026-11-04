@@ -103,6 +103,25 @@ class RosterPushesTest {
     }
 
     @Test
+    void theConvertedNoticeCountsMyAddedShiftsAndOpensLikeThePublishedOne() {
+        UUID member = UUID.fromString("00000000-0000-0000-0000-0000000000dd");
+        PushNotification notice = RosterPushes.convertedNotice(
+                new com.jaeychoi.omnime.domain.roster.publish.RosterGuestConverted(
+                        ROSTER, TEAM, "12월 근무표", member, MINJI, 9),
+                "카페팀");
+
+        assertThat(notice.title()).isEqualTo("카페팀");
+        assertThat(notice.body()).isEqualTo("카페팀 12월 근무표에 내 근무 9개가 추가됐어요.");
+        assertThat(notice.data())
+                .as("여는 곳은 올라왔어요와 같다")
+                .isEqualTo(noticeOf(new RosterNotice(MINJI, RosterNotice.Kind.PUBLISHED, 9, List.of()))
+                        .data());
+        assertThat(NotificationKey.rosterConverted(ROSTER, member).value())
+                .as("근무표 × 근무 멤버 하나에 한 통")
+                .isEqualTo("team:roster:" + ROSTER + ":converted:" + member);
+    }
+
+    @Test
     void oneKeyPerRosterRevisionAndPerson() {
         assertThat(NotificationKey.roster(ROSTER, 3, MINJI).value())
                 .isEqualTo("team:roster:" + ROSTER + ":rev:3:" + MINJI);

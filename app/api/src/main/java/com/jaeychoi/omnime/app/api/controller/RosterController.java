@@ -52,6 +52,7 @@ import com.jaeychoi.omnime.domain.roster.check.UnmetRequest;
 import com.jaeychoi.omnime.domain.roster.check.ViolationKind;
 import com.jaeychoi.omnime.domain.roster.manage.AssignRosterShifts;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
+import com.jaeychoi.omnime.domain.roster.manage.ConvertRosterGuest;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
 import com.jaeychoi.omnime.domain.roster.manage.DayChange;
 import com.jaeychoi.omnime.domain.roster.manage.DeleteRoster;
@@ -119,6 +120,7 @@ public class RosterController implements RosterApiSpec {
     private final UpdateRoster updateRoster;
     private final ViewRosterSwaps viewRosterSwaps;
     private final EditRosterCells editRosterCells;
+    private final ConvertRosterGuest convertRosterGuest;
 
     @Override
     @GetMapping("/v1/teams/{teamId}/rosters")
@@ -247,6 +249,29 @@ public class RosterController implements RosterApiSpec {
             @AuthenticationPrincipal Jwt accessToken, @PathVariable UUID rosterId, @PathVariable UUID memberId) {
         editRosterMembers.removeGuest(AuthenticatedUserId.of(accessToken), rosterId, memberId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @GetMapping("/v1/rosters/{rosterId}/members/{memberId}/conversion")
+    public ConversionPreviewResponse previewRosterGuestConversion(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @PathVariable UUID memberId,
+            @RequestParam UUID targetUserId) {
+        return ConversionPreviewResponse.from(
+                convertRosterGuest.preview(AuthenticatedUserId.of(accessToken), rosterId, memberId, targetUserId));
+    }
+
+    @Override
+    @PostMapping("/v1/rosters/{rosterId}/members/{memberId}/convert")
+    public RosterResponse convertRosterGuest(
+            @AuthenticationPrincipal Jwt accessToken,
+            @PathVariable UUID rosterId,
+            @PathVariable UUID memberId,
+            @RequestBody GuestConversionRequest request) {
+        UUID userId = AuthenticatedUserId.of(accessToken);
+        convertRosterGuest.convert(userId, rosterId, memberId, request.targetUserId(), request.seenViolations());
+        return ownerView(viewRosters.get(userId, rosterId));
     }
 
     @Override
@@ -593,6 +618,12 @@ public class RosterController implements RosterApiSpec {
 
     /** 임시 멤버가 든 짝 전부 — 보낸 것으로 통째로 바뀐다. 비면 임시 멤버가 든 짝이 모두 사라진다. */
     public record GuestPairsRequest(List<GuestPairEntry> pairs) {}
+
+    /**
+     * @param targetUserId 전환받을 모임 멤버(이 근무표에 없는 사람)
+     * @param seenViolations 확인 창이 보여 준 새로 생기는 조건 위반 수(전환해 보기의 violations 수). 비면 0
+     */
+    public record GuestConversionRequest(UUID targetUserId, Integer seenViolations) {}
 
     /**
      * 근무표 고치기 — 비운 칸은 그대로 둔다. 장소·메모를 지우려면 빈 글을, 미리 알림을 모두 끄려면 빈 목록을 보낸다. 이미 만든 근무 일정에는 다음
@@ -1312,6 +1343,28 @@ public class RosterController implements RosterApiSpec {
      * @param publishedRevision 반영한 뒤 게시본의 revision
      * @param warnings 다듬기 화면의 경고(다듬는 표 기준, {@code GET /warnings}와 같다)
      */
+    /**
+     * 회원으로 전환해 본 결과(쓰지 않는다).
+     *
+     * @param published 게시된 근무표다 — 오늘 이후 근무를 그 회원의 캘린더에 추가하고 알림을 보낸다
+     * @param upcomingShifts 오늘(근무표 시간대) 이후 근무 수. 게시 전이면 이 임시 멤버의 근무 전부
+     * @param pastShifts 이전 근무 수 — 기록으로 함께 옮긴다. 게시 전이면 0
+     * @param violations 대상 회원의 게시된 앞뒤 근무표와 이어 세면 새로 생기는 조건 위반 — 이 수를 seenViolations로 보낸다
+     */
+    public record ConversionPreviewResponse(
+            boolean published, int upcomingShifts, int pastShifts, List<ViolationBody> violations) {
+
+        static ConversionPreviewResponse from(ConvertRosterGuest.Conversion conversion) {
+            return new ConversionPreviewResponse(
+                    conversion.published(),
+                    conversion.upcomingShifts(),
+                    conversion.pastShifts(),
+                    conversion.violations().stream()
+                            .map(violation -> ViolationBody.from(violation, conversion.accounts()))
+                            .toList());
+        }
+    }
+
     public record PublishedCellsResponse(
             boolean published, boolean draftKept, int publishedRevision, RosterCheckResponse warnings) {}
 

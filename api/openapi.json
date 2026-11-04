@@ -10213,6 +10213,141 @@
         "tags" : [ "Rosters" ]
       }
     },
+    "/v1/rosters/{rosterId}/members/{memberId}/conversion" : {
+      "get" : {
+        "description" : "임시 멤버를 이 모임 멤버로 전환하면 어떻게 되는지 — 쓰지 않는다. 확인 창의 수: 오늘 이후 근무 수(upcomingShifts, 게시됐으면 캘린더에 추가하고 알림), 이전 근무 수(pastShifts, 기록으로 함께 옮김), 대상 회원의 게시된 앞뒤 근무표와 이어 세면 새로 생기는 조건 위반(violations). 전환은 violations 수를 seenViolations로 보낸다. 막는 규칙은 전환과 같다. 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "previewRosterGuestConversion",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "임시 멤버의 근무 멤버 번호",
+          "in" : "path",
+          "name" : "memberId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "전환받을 모임 멤버의 회원 번호",
+          "in" : "query",
+          "name" : "targetUserId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversionPreviewResponse"
+                }
+              }
+            },
+            "description" : "전환해 본 결과"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversionPreviewResponse"
+                }
+              }
+            },
+            "description" : "근무하는 임시 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER · ROSTER_NOT_GUEST) · 대상이 모임 멤버가 아님(ROSTER_NOT_TEAM_MEMBER) · 대상이 이미 이 근무표에 있음 — 빠진 줄 포함(ROSTER_ALREADY_ROSTER_MEMBER)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversionPreviewResponse"
+                }
+              }
+            },
+            "description" : "근무표 기간이 끝남(ROSTER_ENDED) · 근무표를 계산하는 중(ROSTER_SOLVING)"
+          }
+        },
+        "summary" : "회원으로 전환해 보기",
+        "tags" : [ "Rosters" ]
+      }
+    },
+    "/v1/rosters/{rosterId}/members/{memberId}/convert" : {
+      "post" : {
+        "description" : "임시 멤버를 이 근무표에 없는 모임 멤버로 전환한다(한 트랜잭션). 근무 멤버 번호(memberId)는 그대로이고 칸·신청·근무 짝은 고치지 않는다 — 임시 멤버 이름은 사라지고 그 회원의 칸이 된다. 근무표 마지막 날까지(신청 받는 중 포함) 된다. 게시된 근무표면 오늘(근무표 시간대) 이후 칸만 그 회원의 캘린더에 근무 일정을 만들고 알림을 한 번 보낸다(오늘 이후 근무가 없으면 알리지 않는다). 이전 칸은 기록만 옮긴다. 게시 전이면 일정·알림이 없다. 새로 생기는 조건 위반은 seenViolations와 같아야 하고, 그 칸에는 forced(조건 어김) 표시가 남는다. 근무 규칙에서 그 회원이 든 짝 중 상대도 지금 근무할 회원 멤버인 것을 다시 담는다. 같은 요청을 다시 보내면 아무것도 하지 않고 지금 근무표를 준다(알림도 다시 가지 않는다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
+        "operationId" : "convertRosterGuest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rosterId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "임시 멤버의 근무 멤버 번호",
+          "in" : "path",
+          "name" : "memberId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GuestConversionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "전환한 뒤의 근무표"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "근무하는 임시 멤버가 아님(ROSTER_NOT_ROSTER_MEMBER · ROSTER_NOT_GUEST) · 대상이 모임 멤버가 아님(ROSTER_NOT_TEAM_MEMBER) · 대상이 이미 이 근무표에 있음 — 빠진 줄 포함(ROSTER_ALREADY_ROSTER_MEMBER)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "근무표 기간이 끝남(ROSTER_ENDED) · 근무표를 계산하는 중(ROSTER_SOLVING) · 새로 생기는 조건 위반 수가 seenViolations와 다름(ROSTER_CONVERSION_UNCONFIRMED — details에 지금 위반, 다듬기 경고의 violations와 같은 모양)"
+          }
+        },
+        "summary" : "회원으로 전환",
+        "tags" : [ "Rosters" ]
+      }
+    },
     "/v1/rosters/{rosterId}/members/{userId}" : {
       "delete" : {
         "description" : "만드는 중·대안 고르기·다듬기·게시 뒤 편집(PUBLISHED)에서. 그 사람의 다듬기 칸이 빈 칸이 된다(부족 경고로). 게시된 적이 있는 근무표면 지난날(근무표 시간대의 오늘보다 앞선 날)의 칸은 남는다 — 줄은 left=true·removed=true(이름은 그대로, \"근무표에서 빠짐\")로 남고 오늘부터의 칸만 빈다(이미 빠진 줄이면 그대로). 그 사람이 나중에 모임을 떠나면 removed=false(\"탈퇴한 멤버\")가 된다. 다시 넣으면 둘 다 거짓. 그리고 그 사람의 앞으로 근무를 바로 지우고 \"빠졌어요\"를 알린다(열쇠 team:roster:{id}:rev:{n}:removed:{user} — 다시 넣어 같은 revision을 게시하면 \"올라왔어요\"가 간다). 403 TEAM_OWNER_ONLY · 404 TEAM_NOT_FOUND · 410 TEAM_ENDED(바꾸기만)는 모임 화면과 같다.",
@@ -21061,6 +21196,28 @@
           }
         }
       },
+      "ConversionPreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "pastShifts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "published" : {
+            "type" : "boolean"
+          },
+          "upcomingShifts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "violations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ViolationBody"
+            }
+          }
+        }
+      },
       "CountDelta" : {
         "type" : "object",
         "properties" : {
@@ -22948,6 +23105,19 @@
           "startsAt" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "GuestConversionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "seenViolations" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "targetUserId" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },

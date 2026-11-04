@@ -46,7 +46,11 @@ public class RosterStateException extends DomainException {
         /**
          * 바꾸려던 칸이 그사이 바뀌었다 — 말로 칸을 바꾸는 카드(Omni)가 본 칸이 지금 근무표에 없다. 다시 보고 다시 말한다.
          */
-        CELLS_CHANGED
+        CELLS_CHANGED,
+        /** 계산이 대기·실행 중이다 — 끝난 뒤 다시 한다(회원으로 전환, 설계 S4 — 대안 결과의 근무 멤버가 엇갈리지 않게). */
+        SOLVING,
+        /** 근무표 기간이 끝났다 — 임시 멤버는 근무표와 함께 끝나 회원으로 전환하지 않는다(설계 S3). */
+        ENDED
     }
 
     private final Reason reason;

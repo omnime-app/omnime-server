@@ -144,6 +144,8 @@ public final class AssistantAgents {
                     "propose_roster_cells",
                     "propose_roster_action",
                     "propose_roster_deadline",
+                    "propose_roster_guest",
+                    "propose_roster_guest_conversion",
                     "propose_roster_ask",
                     "propose_roster_swap_decision",
                     "propose_roster_swap",

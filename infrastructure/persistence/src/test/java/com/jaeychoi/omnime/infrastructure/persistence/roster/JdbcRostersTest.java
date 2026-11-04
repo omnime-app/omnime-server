@@ -47,6 +47,7 @@ import com.jaeychoi.omnime.domain.roster.DayDemand;
 import com.jaeychoi.omnime.domain.roster.FixedRosterTeams;
 import com.jaeychoi.omnime.domain.roster.InvalidRosterException;
 import com.jaeychoi.omnime.domain.roster.LeftReason;
+import com.jaeychoi.omnime.domain.roster.LinkedCell;
 import com.jaeychoi.omnime.domain.roster.LockedRoster;
 import com.jaeychoi.omnime.domain.roster.MemberDay;
 import com.jaeychoi.omnime.domain.roster.MemberJoin;
@@ -297,6 +298,83 @@ class JdbcRostersTest {
         assertThat(left.left()).isTrue();
         assertThat(left.removed()).as("임시 멤버는 모임을 떠날 일이 없다 — 빠진 줄이면 모임장이 뺀 것").isTrue();
         assertThat(left.guestName()).isEqualTo("김유진");
+    }
+
+    /**
+     * 회원으로 전환(임시 멤버 서버 3)은 곁 표 줄만 바꾼다 — 임시 멤버 줄이 사라지고 같은 근무 멤버 번호의 회원 줄이 든다. 칸은 그대로 그 회원의 것으로
+     * 읽히고, 어김 칸에는 조건 어김 표시가, 게시본의 앞으로 칸에는 일정이 이어진다. 점검(L2)의 "근무 멤버는 한 종류"는 0줄 그대로다.
+     */
+    @Test
+    void convertingAGuestSwapsOnlyTheSideRowAndKeepsTheCells() {
+        UUID minji = user();
+        UUID kim = user();
+        RosterMember member = RosterMember.newAccount(minji, List.of(BARISTA), null, MemberJoin.START);
+        RosterMember yujin = RosterMember.newGuest("유진", List.of(BARISTA), 3, MemberJoin.START);
+        Roster roster = roster(RosterMode.DIRECT, null);
+        rosters.insert(roster, List.of(member, yujin), List.of());
+        RosterAssignment first = RosterAssignment.manual(yujin.memberId(), DEC_1, OPEN, BARISTA);
+        RosterAssignment second = RosterAssignment.manual(yujin.memberId(), DEC_1.plusDays(1), OPEN, BARISTA);
+        java.time.ZoneId seoul = java.time.ZoneId.of("Asia/Seoul");
+        rosters.locked(roster.id(), locked -> {
+            locked.replaceDays(
+                    1,
+                    List.of(new MemberDay(yujin.memberId(), DEC_1), new MemberDay(yujin.memberId(), DEC_1.plusDays(1))),
+                    List.of(first, second),
+                    NOW);
+            locked.publish(1, seoul, java.util.Map.of(), List.of(), NOW);
+            return true;
+        });
+        UUID schedule = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO schedules (id, user_id, title_enc, start_at, timezone) VALUES (?, ?, ?, now(), 'Asia/Seoul')",
+                schedule,
+                kim,
+                new byte[] {1});
+
+        rosters.locked(roster.id(), locked -> {
+            locked.convertGuest(yujin.memberId(), kim, NOW);
+            locked.markForced(2, List.of(first.key()), NOW);
+            locked.markForced(1, List.of(first.key()), NOW);
+            locked.linkSchedules(java.util.Map.of(second.key(), schedule), NOW);
+            return true;
+        });
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM roster_member_guests WHERE roster_id = ?", Long.class, roster.id()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT user_id FROM roster_member_accounts WHERE roster_id = ? AND member_id = ?",
+                        UUID.class,
+                        roster.id(),
+                        yujin.memberId()))
+                .isEqualTo(kim);
+        RosterSnapshot draft = rosters.snapshot(roster.id()).orElseThrow();
+        assertThat(draft.memberOf(kim)).hasValueSatisfying(converted -> {
+            assertThat(converted.memberId()).as("근무 멤버 번호는 그대로").isEqualTo(yujin.memberId());
+            assertThat(converted.guestName()).isNull();
+            assertThat(converted.positionIds()).containsExactly(BARISTA);
+            assertThat(converted.weeklyMaxDays()).isEqualTo(3);
+        });
+        assertThat(draft.guests()).isEmpty();
+        assertThat(draft.assignments())
+                .as("칸은 그대로 — 어김 칸에만 조건 어김 표시")
+                .containsExactlyInAnyOrder(first.withForced(true), second);
+        List<LinkedCell> published =
+                rosters.locked(roster.id(), locked -> locked.linkedCells(1)).orElseThrow();
+        assertThat(published).extracting(LinkedCell::cell).containsExactlyInAnyOrder(first.withForced(true), second);
+        assertThat(published)
+                .filteredOn(linked -> linked.cell().key().equals(second.key()))
+                .singleElement()
+                .satisfies(linked -> assertThat(linked.scheduleId()).isEqualTo(schedule));
+        assertThat(rosters.rostersWithMember(teamId, kim)).containsExactly(roster.id());
+        com.jaeychoi.omnime.infrastructure.persistence.ProdShapeChecks.Check oneKind =
+                com.jaeychoi.omnime.infrastructure.persistence.ProdShapeChecks.all().stream()
+                        .filter(found -> found.name().equals("roster_member_has_one_kind"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(jdbc.queryForObject(oneKind.countSql(), Long.class))
+                .as("근무 멤버는 회원·임시 중 하나")
+                .isZero();
     }
 
     @Test

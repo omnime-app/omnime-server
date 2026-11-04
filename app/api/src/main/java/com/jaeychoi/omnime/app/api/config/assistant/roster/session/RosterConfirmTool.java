@@ -32,6 +32,7 @@ import com.jaeychoi.omnime.domain.roster.check.RosterPrecheck;
 import com.jaeychoi.omnime.domain.roster.check.RosterPrecheckFailedException;
 import com.jaeychoi.omnime.domain.roster.manage.CheckRoster;
 import com.jaeychoi.omnime.domain.roster.manage.CreateRoster;
+import com.jaeychoi.omnime.domain.roster.manage.GuestInput;
 import com.jaeychoi.omnime.domain.roster.manage.MemberInput;
 import com.jaeychoi.omnime.domain.roster.manage.NewRoster;
 import com.jaeychoi.omnime.domain.roster.manage.StartRosterEditing;
@@ -112,7 +113,7 @@ public final class RosterConfirmTool implements AgentTool, ActionHandler {
         }
         UUID me = context.principal().userId();
         ZoneId zone = sessions.desk().zoneOf(context);
-        NewRoster roster = sessions.newRoster(session, zone);
+        NewRoster roster = sessions.newRoster(session, book.get(), zone);
         RosterSnapshot preview;
         try {
             preview = create.preview(me, session.teamId, roster);
@@ -171,9 +172,20 @@ public final class RosterConfirmTool implements AgentTool, ActionHandler {
             member.positions()
                     .forEach(id -> book.position(id).map(Position::name).ifPresent(positions::add));
         }
+        shown.put("guestCount", roster.guests().size());
+        ArrayNode guests = shown.putArray("guests");
+        for (GuestInput guest : roster.guests()) {
+            ObjectNode row = guests.addObject().put("name", guest.name()).put("weeklyMaxDays", guest.weeklyMaxDays());
+            ArrayNode positions = row.putArray("positions");
+            guest.positionIds()
+                    .forEach(id -> book.position(id).map(Position::name).ifPresent(positions::add));
+        }
         shown.put("mode", roster.mode().name()).put("modeLabel", RosterSessionDesk.modeLabel(roster.mode()));
         List<String> lines = new ArrayList<>();
-        lines.add("멤버 " + session.members.size() + "명");
+        lines.add("멤버 " + session.members.size() + "명"
+                + (roster.guests().isEmpty()
+                        ? ""
+                        : " · 임시 멤버 " + roster.guests().size() + "명"));
         lines.add(RosterSessionDesk.modeLabel(roster.mode()));
         if (roster.mode() == RosterMode.REQUESTS) {
             shown.put("requestDeadline", roster.requestDeadline().toString())
@@ -299,6 +311,17 @@ public final class RosterConfirmTool implements AgentTool, ActionHandler {
             member.path("positionIds").forEach(position -> positions.add(position.asText()));
             members.add(new MemberInput(UUID.fromString(member.path("userId").asText()), positions, null));
         });
+        List<GuestInput> guests = new ArrayList<>();
+        roster.path("guests").forEach(guest -> {
+            List<String> positions = new ArrayList<>();
+            guest.path("positionIds").forEach(position -> positions.add(position.asText()));
+            guests.add(new GuestInput(
+                    guest.path("name").asText(),
+                    positions,
+                    guest.hasNonNull("weeklyMaxDays")
+                            ? guest.get("weeklyMaxDays").asInt()
+                            : null));
+        });
         List<DayDemand> needs = new ArrayList<>();
         roster.path("dayDemands")
                 .forEach(need -> needs.add(new DayDemand(
@@ -323,6 +346,8 @@ public final class RosterConfirmTool implements AgentTool, ActionHandler {
                 null,
                 null,
                 null,
-                roster.path("timezone").asText());
+                roster.path("timezone").asText(),
+                guests,
+                List.of());
     }
 }

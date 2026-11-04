@@ -518,6 +518,25 @@ public final class RosterRules {
     }
 
     /**
+     * 회원으로 전환한 뒤 새로 생기는 어김(임시 멤버 서버 3) — 이 규칙(전환한 뒤: 대상 회원의 게시된 앞뒤 근무표를 이어 센다)으로 센 이 사람의
+     * 어김 중 {@code before}(임시 멤버일 때: 이웃이 없다)에 없던 것. 칸은 같고 이웃만 늘어난다. 허용된(waived) 칸이 든 어김은 빼지 않고
+     * 그대로 싣는다 — 세는 쪽이 고른다. 첫 날 차례.
+     */
+    public List<ConditionViolation> addedSince(RosterRules before, UUID memberId) {
+        if (!members.containsKey(memberId)) {
+            return List.of();
+        }
+        Set<ConditionViolation.Key> was = before.members.containsKey(memberId)
+                ? keys(before.violationsOf(memberId, before.sheet.assignments()))
+                : Set.of();
+        List<ConditionViolation> found = new ArrayList<>(violationsOf(memberId, sheet.assignments()).stream()
+                .filter(violation -> !was.contains(violation.key()))
+                .toList());
+        found.sort(Comparator.comparing(ConditionViolation::firstDate).thenComparing(ConditionViolation::kind));
+        return found;
+    }
+
+    /**
      * {@code cells}에서 이 사람의 그날 근무 — 이 근무표의 근무 날 수, 그날이 든 연속 근무 일수, 그 주 근무 날 수. 연속과 주는 같은 모임의
      * 게시된 앞뒤 근무표의 근무도 센다(근무표 경계).
      */

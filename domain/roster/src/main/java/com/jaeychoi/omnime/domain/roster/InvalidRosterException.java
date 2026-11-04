@@ -65,8 +65,10 @@ public class InvalidRosterException extends DomainException {
         GUEST_NAME_TOO_LONG,
         /** 같은 근무표에 같은 이름의 임시 멤버가 있다(회원 멤버와 같은 이름은 된다). */
         DUPLICATE_GUEST_NAME,
-        /** 임시 멤버에게만 하는 일(대신 입력·임시 멤버 고치기)인데 임시 멤버가 아니다. */
-        NOT_GUEST
+        /** 임시 멤버에게만 하는 일(대신 입력·임시 멤버 고치기·회원으로 전환)인데 임시 멤버가 아니다. */
+        NOT_GUEST,
+        /** 회원으로 전환할 사람이 이미 이 근무표에 있다(빠진 줄 포함) — 두 줄의 칸이 겹칠 수 있다. */
+        ALREADY_ROSTER_MEMBER
     }
 
     private final Reason reason;

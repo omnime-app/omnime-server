@@ -13,6 +13,7 @@ import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterGuestConverted;
 import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.publish.RosterNotice;
 import com.jaeychoi.omnime.domain.roster.publish.ShiftDayChange;
@@ -36,6 +37,8 @@ import lombok.extern.slf4j.Slf4j;
  *       "쉬는 날"이다.
  *   <li>빠졌어요 — "카페팀 12월 근무표에서 빠졌어요. 배정된 근무가 캘린더에서 사라져요."
  *   <li>모임장에게, 멤버가 모임을 떠나 빈 근무가 생겼어요 — "카페팀 12월 근무표: 민지님이 모임을 나가 빈 근무 3개가 생겼어요."
+ *   <li>임시 멤버를 회원으로 전환해 근무가 추가됐어요 — "카페팀 12월 근무표에 내 근무 9개가 추가됐어요." 여는 곳은 올라왔어요와 같다(같은
+ *       {@code type}) — 앱이 이미 아는 갈래로 근무표를 연다. 열쇠는 {@link NotificationKey#rosterConverted}(근무표 × 근무 멤버).
  * </ul>
  *
  * <p><b>한 사람에게 한 revision에 한 통</b> — 열쇠는 {@link NotificationKey#roster}이고, 빠졌어요는 따로
@@ -83,6 +86,31 @@ final class RosterPushes implements RosterEvents {
         PushNotification notice = memberLeftNotice(left, teamName, name);
         NotificationKey key = NotificationKey.rosterMemberLeft(left.rosterId(), left.userId());
         afterCommit.run(() -> deliver(owner.get(), key, notice, left.rosterId()));
+    }
+
+    /** 전환받은 회원에게 — 모임장이 칸을 배정할 때처럼 묻지 않고 알린다(화면 Q6). 커밋된 뒤에만 보낸다. */
+    @Override
+    public void guestConverted(RosterGuestConverted converted) {
+        if (converted.addedShifts() <= 0) {
+            return;
+        }
+        String teamName = teamNameOf(converted.teamId());
+        PushNotification notice = convertedNotice(converted, teamName);
+        NotificationKey key = NotificationKey.rosterConverted(converted.rosterId(), converted.memberId());
+        afterCommit.run(() -> deliver(converted.userId(), key, notice, converted.rosterId()));
+    }
+
+    /** 다른 근무표 알림과 같은 모양 — "카페팀 12월 근무표에 내 근무 9개가 추가됐어요." */
+    static PushNotification convertedNotice(RosterGuestConverted converted, String teamName) {
+        QuotedTitle team = new QuotedTitle(teamName);
+        String lead = team.isBlank() ? "" : team.title() + " ";
+        return new PushNotification(
+                team.isBlank() ? TeamPushes.FALLBACK_TITLE : team.title(),
+                PushBodies.sentence(lead + converted.title() + "에 내 근무 " + converted.addedShifts() + "개가 추가됐어요"),
+                Map.of(
+                        "type", "roster_published",
+                        "rosterId", converted.rosterId().toString(),
+                        "teamId", converted.teamId().toString()));
     }
 
     static PushNotification memberLeftNotice(RosterMemberLeft left, String teamName, String name) {

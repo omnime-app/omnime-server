@@ -348,6 +348,54 @@ public class InMemoryRosters implements Rosters {
         }
 
         @Override
+        public void convertGuest(UUID memberId, UUID accountId, Instant now) {
+            RosterMember guest = members.get(rosterId).get(memberId);
+            members.get(rosterId)
+                    .put(
+                            memberId,
+                            new RosterMember(
+                                    memberId,
+                                    accountId,
+                                    null,
+                                    guest.positionIds(),
+                                    guest.weeklyMaxDays(),
+                                    guest.joined(),
+                                    guest.leftAt(),
+                                    guest.leftReason()));
+        }
+
+        @Override
+        public int markForced(int revision, Collection<CellKey> keys, Instant now) {
+            List<RosterAssignment> all = cells(revision);
+            int changed = 0;
+            for (int i = 0; i < all.size(); i++) {
+                if (keys.contains(all.get(i).key())) {
+                    all.set(i, all.get(i).withForced(true));
+                    changed++;
+                }
+            }
+            Roster roster = rosters.get(rosterId);
+            if (changed > 0 && revision == roster.publishedRevision() + 1) {
+                draftChanged();
+            }
+            return changed;
+        }
+
+        @Override
+        public void linkSchedules(Map<CellKey, UUID> scheduleIds, Instant now) {
+            int revision = rosters.get(rosterId).publishedRevision();
+            Set<CellKey> present =
+                    cells(revision).stream().map(RosterAssignment::key).collect(java.util.stream.Collectors.toSet());
+            Map<CellKey, UUID> linked = links.computeIfAbsent(rosterId, any -> new HashMap<>())
+                    .computeIfAbsent(revision, any -> new HashMap<>());
+            scheduleIds.forEach((key, scheduleId) -> {
+                if (present.contains(key)) {
+                    linked.put(key, scheduleId);
+                }
+            });
+        }
+
+        @Override
         public void updateStatus(RosterStatus status, Instant now) {
             rosters.put(rosterId, rosters.get(rosterId).withStatus(status, now));
         }

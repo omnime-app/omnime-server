@@ -13,4 +13,7 @@ public interface RosterEvents {
 
     /** 근무할 멤버가 모임을 떠나 빈 근무가 생겼다 — 모임장에게. 알림을 잇지 않은 조립은 아무것도 하지 않는다. */
     default void memberLeft(RosterMemberLeft left) {}
+
+    /** 게시된 근무표의 임시 멤버를 회원으로 전환해 그 회원에게 앞으로 근무가 생겼다 — 그 회원에게 한 번. 잇지 않은 조립은 아무것도 하지 않는다. */
+    default void guestConverted(RosterGuestConverted converted) {}
 }

@@ -26,6 +26,7 @@ import com.jaeychoi.omnime.domain.roster.publish.InMemoryRosterCalendar;
 import com.jaeychoi.omnime.domain.roster.publish.PublishRoster;
 import com.jaeychoi.omnime.domain.roster.publish.RosterAnnouncement;
 import com.jaeychoi.omnime.domain.roster.publish.RosterEvents;
+import com.jaeychoi.omnime.domain.roster.publish.RosterGuestConverted;
 import com.jaeychoi.omnime.domain.roster.publish.RosterMemberLeft;
 import com.jaeychoi.omnime.domain.roster.request.AdvanceRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.InMemoryRosterRequests;
@@ -82,6 +83,7 @@ final class RosterWorld {
     final InMemoryRosterCalendar calendar = new InMemoryRosterCalendar();
     final List<RosterAnnouncement> announced = new ArrayList<>();
     final List<RosterMemberLeft> leftNotices = new ArrayList<>();
+    final List<RosterGuestConverted> converted = new ArrayList<>();
     final RosterEvents events = new RosterEvents() {
         @Override
         public void announce(RosterAnnouncement announcement) {
@@ -91,6 +93,11 @@ final class RosterWorld {
         @Override
         public void memberLeft(RosterMemberLeft left) {
             leftNotices.add(left);
+        }
+
+        @Override
+        public void guestConverted(RosterGuestConverted conversion) {
+            converted.add(conversion);
         }
     };
     final InMemoryRosterSwaps swaps = new InMemoryRosterSwaps(rosters);
@@ -187,6 +194,8 @@ final class RosterWorld {
             new RunRosterSolve(rosters, solveRuns, solver, check, solveEvents, solveSettings, clock);
     final SweepRosterSolveRuns sweepSolve = new SweepRosterSolveRuns(solveRuns, solveQueue, solveSettings, clock);
     final ViewRosterSolve viewSolve = new ViewRosterSolve(rosters, gate, solveRuns, check);
+    final ConvertRosterGuest convert =
+            new ConvertRosterGuest(rosters, gate, templates, check, solveRuns, calendar, events, clock);
     final ChooseRosterCandidate choose = new ChooseRosterCandidate(rosters, gate, solveRuns, check, clock);
     final ViewRosterSwaps viewSwaps = new ViewRosterSwaps(rosters, gate, teams, check, swaps, blocks);
     final ListRosterCards cards =
