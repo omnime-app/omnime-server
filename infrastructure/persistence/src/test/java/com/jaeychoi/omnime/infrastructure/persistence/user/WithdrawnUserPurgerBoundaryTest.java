@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -96,6 +97,46 @@ class WithdrawnUserPurgerBoundaryTest {
                 .isZero();
     }
 
+    /**
+     * 근무표 임시 멤버 서버 1 — 근무 멤버는 회원 줄(roster_member_accounts)로만 사용자에 이어진다. 파기는 그 회원의 근무 멤버를 지워 신청(칸과
+     * 같은 외래 키 길)까지 함께 사라지게 하고, 같은 근무표의 임시 멤버는 남긴다.
+     */
+    @Test
+    void removesTheirRosterMembersWithWhatHangsOffThemButKeepsGuests() {
+        UUID userId = seedAnonymizedUserWithRecords();
+        UUID rosterId = seedRoster(userId);
+        UUID mine = UUID.randomUUID();
+        UUID guest = UUID.randomUUID();
+        rosterMember(rosterId, mine);
+        jdbc.update(
+                "INSERT INTO roster_member_accounts (roster_id, member_id, user_id) VALUES (?, ?, ?)",
+                rosterId,
+                mine,
+                userId);
+        rosterMember(rosterId, guest);
+        jdbc.update(
+                "INSERT INTO roster_member_guests (roster_id, member_id, name) VALUES (?, ?, '유진')", rosterId, guest);
+        for (UUID member : List.of(mine, guest)) {
+            jdbc.update(
+                    "INSERT INTO roster_requests (roster_id, member_id, submitted_at) VALUES (?, ?, NOW())",
+                    rosterId,
+                    member);
+        }
+
+        assertThat(purger.purge(userId, WITHDRAWN_AT.plusSeconds(1))).isTrue();
+
+        assertThat(count("SELECT count(*) FROM roster_members WHERE member_id = ?", mine))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM roster_requests WHERE member_id = ?", mine))
+                .as("근무 멤버를 지우면 신청이 외래 키를 따라 함께 사라진다(칸도 같은 길)")
+                .isZero();
+        assertThat(count("SELECT count(*) FROM roster_member_guests WHERE member_id = ?", guest))
+                .as("임시 멤버는 회원과 이어져 있지 않다")
+                .isOne();
+        assertThat(count("SELECT count(*) FROM roster_requests WHERE member_id = ?", guest))
+                .isOne();
+    }
+
     @Test
     void leavesAnAccountWithdrawnAfterTheCutoff() {
         UUID userId = seedAnonymizedUserWithRecords();
@@ -152,6 +193,34 @@ class WithdrawnUserPurgerBoundaryTest {
         users.softDeleteById(userId, WITHDRAWN_AT);
         anonymizer.anonymize(userId, ANONYMIZED_AT);
         return userId;
+    }
+
+    /** 근무표 하나(모임 포함) — 근무 멤버를 매달 자리. */
+    private UUID seedRoster(UUID createdBy) {
+        UUID teamId = UUID.randomUUID();
+        UUID rosterId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO teams (id, name_enc, color, created_at, updated_at) VALUES (?, '\\x01'::bytea, '#FF8A00', NOW(),"
+                        + " NOW())",
+                teamId);
+        jdbc.update(
+                """
+                INSERT INTO rosters (id, team_id, title_enc, start_date, end_date, mode, status, holiday_mode, swap_enabled,
+                                     swap_owner_approval, swap_lock_hours, created_by, created_at, updated_at)
+                VALUES (?, ?, '\\x01'::bytea, DATE '2026-12-01', DATE '2026-12-31', 'DIRECT', 'EDITING', 'WEEKEND', TRUE,
+                        TRUE, 24, ?, NOW(), NOW())
+                """,
+                rosterId,
+                teamId,
+                createdBy);
+        return rosterId;
+    }
+
+    private void rosterMember(UUID rosterId, UUID memberId) {
+        jdbc.update(
+                "INSERT INTO roster_members (roster_id, member_id, joined, added_at) VALUES (?, ?, 'START', NOW())",
+                rosterId,
+                memberId);
     }
 
     private User register(String nickname, String subject) {
