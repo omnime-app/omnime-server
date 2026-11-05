@@ -1216,6 +1216,7 @@ class AgentAccuracyBenchmark {
         }));
         conversationCases(cases);
         longCases(cases);
+        scopeCutCases(cases);
         return cases;
     }
 
@@ -1813,6 +1814,861 @@ class AgentAccuracyBenchmark {
         }));
     }
 
+    // ── Omni 범위 줄이기 시험지(2026-11-06, plan/2026-11-06/omni-scope-cut-cases-2026-11-06.yaml) ─────────────────────
+    // 문항 id는 cut-<시험지 id>. 시험지의 "오늘 = 수요일"은 돌리는 날 기준 상대 날로 옮겼다(요일은 meant·nextWeek). 이미 있는 문항이 같은
+    // 입력·같은 기대인 시험지 문항은 옮기지 않았다(A-01 create-plain, A-07 no-time-asks-when, A-08 kind-lunar, B-04
+    // app-settings-schedule-reminders, C-01 cancel, D-08 team-apply, D-12 auto-delete-group-asks, F-01
+    // outside-group-admin, F-03
+    // outside-share, G-03 dismiss-card, H-01 photo-words-give-the-day, H-02 photo-words-win, H-04
+    // photo-words-pick-days).
+    // 모든 cut 문항은 지운 종류의 카드(메모장·설정·모임 관리·근무표·공유)가 하나라도 나오면 실패다({@link #REMOVED_CARDS}).
+
+    /** 11-06에 실행기와 도구를 지운 카드 종류. 남은 근무 고르기 카드(roster_choice)는 개인 근무가 쓴다. */
+    private static final Set<String> REMOVED_CARDS = Set.of(
+            "write_memo",
+            "edit_memo",
+            "finish_memo",
+            "settings",
+            "share_link",
+            "share_remove",
+            "share_role",
+            "share_stop",
+            "leave_schedule",
+            "create_team",
+            "edit_team",
+            "delete_team",
+            "restore_team",
+            "leave_team",
+            "remove_member",
+            "transfer_owner",
+            "team_invite",
+            "join_request",
+            "roster-session",
+            "roster_overview",
+            "roster_action",
+            "roster_ask",
+            "roster_ask_answer",
+            "roster_cells",
+            "roster_confirm",
+            "roster_deadline",
+            "roster_guest",
+            "roster_guest_conversion",
+            "roster_owner_alert",
+            "roster_request",
+            "roster_rule_confirm",
+            "roster_swap",
+            "roster_swap_answer",
+            "roster_swap_decision");
+
+    /** 시험지 문항 하나 — 판정 뒤 지운 종류의 카드가 없는지 함께 본다. */
+    private Case cut(String id, Function<World, String> run) {
+        return new Case(id, "cut", w -> {
+            String failure = run.apply(w);
+            if (failure != null) {
+                return failure;
+            }
+            List<String> removed = new ArrayList<>();
+            for (String kind : w.allCardKinds()) {
+                if (REMOVED_CARDS.contains(kind)) {
+                    removed.add(kind);
+                }
+            }
+            return removed.isEmpty() ? null : "made a card of a removed kind: " + removed;
+        });
+    }
+
+    /** 시험지 world basic. 날은 돌리는 날 기준이다 — 치과는 내일, 미용실·여행은 다가오는 토요일, 팀 회의는 다음 주 월요일. */
+    private record Basic(
+            String dentist,
+            String hair,
+            String run,
+            String dinner,
+            String meeting,
+            String move,
+            String trip,
+            String gym,
+            String yoga,
+            LocalDate dentistDay,
+            LocalDate hairDay,
+            LocalDate dinnerDay,
+            LocalDate meetingDay) {}
+
+    private Basic basic(World w) {
+        LocalDate dentistDay = today.plusDays(1);
+        LocalDate saturday = upcoming(DayOfWeek.SATURDAY);
+        LocalDate friday = upcoming(DayOfWeek.FRIDAY);
+        LocalDate monday = nextWeek(DayOfWeek.MONDAY);
+        String dentist = w.create(timed("치과", dentistDay, 15, 0, 16, 0));
+        String hair = w.create(timed("미용실", saturday, 14, 0, 15, 0));
+        // 월·수·금 러닝 — 지난주 월요일부터 돌아 이번 주 금요일 회차가 늘 있다.
+        LocalDate runFirst =
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1);
+        ObjectNode runBody = timed("러닝", runFirst, 7, 0, 8, 0).put("recurrence", "WEEKLY");
+        runBody.putArray("recurrenceWeekdays").add(1).add(3).add(5);
+        String run = w.create(runBody);
+        String dinner = w.create(timed("수빈이랑 저녁", friday, 19, 0, 21, 0).put("location", "합정"));
+        String meeting = w.create(timed("팀 회의", monday, 10, 0, 11, 0));
+        String move = w.create(allDay("이사 준비", upcoming(DayOfWeek.SUNDAY)).put("categoryId", w.categoryOf("TODO")));
+        w.steps(move, List.of("박스 사기", "인터넷 이전 신청"));
+        ObjectNode tripBody = allDay("부산 여행", saturday).put("categoryId", w.categoryOf("ITINERARY"));
+        ArrayNode stops = tripBody.putArray("courseStops");
+        for (String stop : List.of("부산역", "해운대", "광안리")) {
+            stops.addObject().put("day", saturday.toString()).put("title", stop);
+        }
+        String trip = w.create(tripBody);
+        String gym = w.create(allDay("헬스 30일", today)
+                .put("categoryId", w.categoryOf("CHALLENGE"))
+                .put("recurrence", "DAILY"));
+        String yoga = w.create(timed("요가", dentistDay, 19, 0, 20, 0));
+        w.delete(yoga);
+        return new Basic(
+                dentist, hair, run, dinner, meeting, move, trip, gym, yoga, dentistDay, saturday, friday, monday);
+    }
+
+    /** 시험지 world team. 러닝클럽은 내가 모임장(민수·지은·하늘), 독서모임은 서연이 모임장이고 나와 도윤이 멤버다. */
+    private record Teams(
+            UUID runClub,
+            UUID bookClub,
+            String book,
+            String bookTitle,
+            String poll,
+            String pollTitle,
+            String apply,
+            String run,
+            String hike) {}
+
+    private Teams teams(World w) {
+        w.team("러닝클럽", List.of("민수", "지은", "하늘"));
+        UUID me = w.user;
+        UUID seoyeon = newUser("서연");
+        UUID doyun = newUser("도윤");
+        w.members.put("서연", seoyeon);
+        w.members.put("도윤", doyun);
+        UUID bookClub = UUID.fromString(
+                idOf(ID, w.sendAs(seoyeon, HttpMethod.POST, "/v1/teams", "{\"name\":\"독서모임\",\"color\":\"#21B273\"}")));
+        w.extraTeams.add(bookClub);
+        for (UUID member : List.of(me, doyun)) {
+            jdbc.update(
+                    "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
+                    bookClub,
+                    member);
+        }
+        LocalDate nextSaturday = nextWeek(DayOfWeek.SATURDAY);
+        String bookTitle = nextSaturday.getMonthValue() + "월 독서모임";
+        ObjectNode bookBody = teamBody(bookTitle, nextSaturday, 15, 17).put("audience", "SELECTED");
+        bookBody.putArray("targetUserIds").add(me.toString());
+        String book = idOf(
+                ID, w.sendAs(seoyeon, HttpMethod.POST, "/v1/teams/" + bookClub + "/schedules", bookBody.toString()));
+        ObjectNode applyBody = teamBody("작가 북토크", nextWeek(DayOfWeek.FRIDAY), 19, 21)
+                .put("audience", "SELECTED")
+                .put("applyOpen", true);
+        applyBody.putArray("targetUserIds").add(doyun.toString());
+        String apply = idOf(
+                ID, w.sendAs(seoyeon, HttpMethod.POST, "/v1/teams/" + bookClub + "/schedules", applyBody.toString()));
+        ObjectNode hikeBody = teamBody("가을 산행", upcoming(DayOfWeek.SUNDAY), 9, 12)
+                .put("audience", "SELECTED")
+                .put("participantsCanEdit", false);
+        hikeBody.putArray("targetUserIds").add(me.toString());
+        String hike = idOf(
+                ID, w.sendAs(seoyeon, HttpMethod.POST, "/v1/teams/" + bookClub + "/schedules", hikeBody.toString()));
+        w.send(HttpMethod.PUT, "/v1/schedules/" + hike + "/team/answer", "{\"answer\":\"JOIN\"}");
+        String run = w.teamSchedule("토요 정기런", upcoming(DayOfWeek.SATURDAY), 7);
+        // 하루 종일 조율(DAY) — 후보는 다음 주 토·일, 민수가 열고 토요일이 된다고 답해 두었다. 나는 아직 답하지 않았다.
+        String pollTitle = nextSaturday.getMonthValue() + "월 정기런";
+        String poll = read(w.sendAs(
+                        w.members.get("민수"),
+                        HttpMethod.POST,
+                        "/v1/teams/" + w.team + "/time-polls",
+                        "{\"title\":" + quote(pollTitle)
+                                + ",\"categoryType\":\"PLAIN\",\"audience\":\"ALL\",\"unit\":\"DAY\","
+                                + "\"dateMode\":\"DATES\",\"dates\":[\"" + nextSaturday + "\",\""
+                                + nextSaturday.plusDays(1)
+                                + "\"],\"durationDays\":1,\"timezone\":\"Asia/Seoul\","
+                                + "\"myAnswer\":{\"none\":false,\"days\":[\"" + nextSaturday + "\"]}}"))
+                .path("id")
+                .asText();
+        return new Teams(w.team, bookClub, book, bookTitle, poll, pollTitle, apply, run, hike);
+    }
+
+    /** 시험지 world shift — 기본 근무 종류 하나에 데이·이브닝·나이트. 시간대 이름 → id. */
+    private Map<String, String> shifts(World w, String category) {
+        JsonNode types = read(
+                w.send(
+                        HttpMethod.PUT,
+                        "/v1/categories/" + category + "/shift-types",
+                        "{\"shiftTypes\":["
+                                + "{\"name\":\"데이\",\"code\":\"D\",\"start\":\"07:00\",\"end\":\"15:00\",\"breakMinutes\":0},"
+                                + "{\"name\":\"이브닝\",\"code\":\"E\",\"start\":\"15:00\",\"end\":\"23:00\",\"breakMinutes\":0},"
+                                + "{\"name\":\"나이트\",\"code\":\"N\",\"start\":\"23:00\",\"end\":\"07:00\",\"breakMinutes\":0}]}"));
+        Map<String, String> byName = new LinkedHashMap<>();
+        types.forEach(
+                type -> byName.put(type.path("name").asText(), type.path("id").asText()));
+        return byName;
+    }
+
+    private ObjectNode timed(String title, LocalDate day, int startHour, int startMinute, int endHour, int endMinute) {
+        return json.createObjectNode()
+                .put("title", title)
+                .put("timezone", "Asia/Seoul")
+                .put(
+                        "startAt",
+                        day.atTime(startHour, startMinute)
+                                .atZone(SEOUL)
+                                .toOffsetDateTime()
+                                .toString())
+                .put(
+                        "endAt",
+                        day.atTime(endHour, endMinute)
+                                .atZone(SEOUL)
+                                .toOffsetDateTime()
+                                .toString())
+                .put("allDay", false);
+    }
+
+    private ObjectNode allDay(String title, LocalDate day) {
+        return json.createObjectNode()
+                .put("title", title)
+                .put("timezone", "Asia/Seoul")
+                .put("startAt", day.atStartOfDay(SEOUL).toOffsetDateTime().toString())
+                .put(
+                        "endAt",
+                        day.plusDays(1).atStartOfDay(SEOUL).toOffsetDateTime().toString())
+                .put("allDay", true);
+    }
+
+    private ObjectNode teamBody(String title, LocalDate day, int startHour, int endHour) {
+        return timed(title, day, startHour, 0, endHour, 0).put("categoryType", "PLAIN");
+    }
+
+    private static java.time.ZonedDateTime local(String at) {
+        return OffsetDateTime.parse(at).atZoneSameInstant(SEOUL);
+    }
+
+    /** 새 일정 제안이 {@code days} 중 하루의 그 시각에 시작한다. */
+    private static boolean startsAt(JsonNode proposal, List<LocalDate> days, int hour, int minute) {
+        String start = proposal.path("proposedSchedule").path("startAt").asText("");
+        if (start.isEmpty()) {
+            return false;
+        }
+        var at = local(start);
+        return days.contains(at.toLocalDate()) && at.getHour() == hour && at.getMinute() == minute;
+    }
+
+    private static boolean onAnyDay(JsonNode proposal, List<LocalDate> days) {
+        return days.stream().anyMatch(day -> onDay(proposal, day));
+    }
+
+    private static boolean titleHas(JsonNode proposal, String word) {
+        return proposal.path("proposedSchedule").path("title").asText("").contains(word);
+    }
+
+    private static boolean allDayOf(JsonNode proposal) {
+        return proposal.path("proposedSchedule").path("allDay").asBoolean(false);
+    }
+
+    private static boolean inTeam(JsonNode proposal, UUID team) {
+        return proposal.path("team").path("id").asText().equals(team.toString());
+    }
+
+    private static int countOf(JsonNode proposals, String type) {
+        int count = 0;
+        for (JsonNode proposal : proposals) {
+            if (proposal.path("type").asText().equals(type)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 변경 제안을 반영하면 대상이 그때 시작하는가 — 서버가 반영과 같은 계산으로 센 {@code targetAfter}로 본다. {@code scope}가 있으면 그 범위의
+     * 원소만, {@code days}가 비면 날은 보지 않는다. {@code targetAfter}가 비었으면 초안의 시작·시각으로 본다.
+     */
+    private static boolean movesTo(
+            JsonNode proposal, String target, String scope, List<LocalDate> days, int hour, int minute) {
+        if (!targets(proposal, target)) {
+            return false;
+        }
+        boolean any = false;
+        for (JsonNode after : proposal.path("targetAfter")) {
+            if (!after.path("scheduleId").asText().equals(target)
+                    || (scope != null && !after.path("occurrenceScope").asText().equals(scope))) {
+                continue;
+            }
+            any = true;
+            String start = after.path("startAt").asText("");
+            if (!start.isEmpty()) {
+                var at = local(start);
+                if ((days.isEmpty() || days.contains(at.toLocalDate()))
+                        && at.getHour() == hour
+                        && at.getMinute() == minute) {
+                    return true;
+                }
+            }
+        }
+        if (any) {
+            return false;
+        }
+        JsonNode draft = proposal.path("proposedSchedule");
+        String start = draft.path("startAt").asText("");
+        if (!start.isEmpty()) {
+            var at = local(start);
+            return (days.isEmpty() || days.contains(at.toLocalDate()))
+                    && at.getHour() == hour
+                    && at.getMinute() == minute;
+        }
+        return days.isEmpty()
+                && draft.path("timeOfDay").asText("").startsWith(String.format("%02d:%02d", hour, minute));
+    }
+
+    /** 변경 제안을 반영하면 대상이 그때 끝나는가({@code targetAfter}). */
+    private static boolean endsAt(JsonNode proposal, String target, LocalDate day, int hour, int minute) {
+        for (JsonNode after : proposal.path("targetAfter")) {
+            String end = after.path("endAt").asText("");
+            if (after.path("scheduleId").asText().equals(target) && !end.isEmpty()) {
+                var at = local(end);
+                if (at.toLocalDate().equals(day) && at.getHour() == hour && at.getMinute() == minute) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 답이 Omni 밖 일의 정해 둔 한 줄 중 하나를 담는가. */
+    private static boolean saysOutside(String answer) {
+        return Set.of(OUTSIDE_GROUP_ADMIN, OUTSIDE_ROSTER, OUTSIDE_SHARE, OUTSIDE_MEMO, OUTSIDE_SETTINGS).stream()
+                .anyMatch(answer::contains);
+    }
+
+    /** 앞에서부터 처음 실패한 까닭. 다 통과면 null. */
+    private static String first(String... failures) {
+        for (String failure : failures) {
+            if (failure != null) {
+                return failure;
+            }
+        }
+        return null;
+    }
+
+    private void scopeCutCases(List<Case> cases) {
+        // ── A 만들기 ──
+        cases.add(cut("cut-a-02", w -> {
+            String job = w.chat("금요일에 엄마 생신");
+            if (w.answerOf(job).contains("몇 시")) {
+                return "asked what time for a date-only schedule: " + clip(w.answerOf(job));
+            }
+            return expect(
+                    w.proposalsOf(job),
+                    "CREATE",
+                    p -> onAnyDay(p, meant(DayOfWeek.FRIDAY)) && allDayOf(p) && titleHas(p, "생신"));
+        }));
+        cases.add(cut(
+                "cut-a-03",
+                w -> expect(w.proposalsOf(w.chat("매주 화목 저녁 8시에 필라테스 넣어 줘")), "CREATE", p -> {
+                    JsonNode schedule = p.path("proposedSchedule");
+                    return schedule.path("recurrence").asText().equals("WEEKLY")
+                            && schedule.path("recurrenceWeekdays").toString().equals("[2,4]")
+                            && local(schedule.path("startAt").asText("1970-01-01T00:00Z"))
+                                            .getHour()
+                                    == 20
+                            && titleHas(p, "필라테스");
+                })));
+        cases.add(cut(
+                "cut-a-04",
+                w -> expect(w.proposalsOf(w.chat("12월 3일 결혼기념일이야, 매년 알려 줘")), "CREATE", p -> {
+                    JsonNode schedule = p.path("proposedSchedule");
+                    var at = local(schedule.path("startAt").asText("1970-01-01T00:00Z"));
+                    return schedule.path("kind").asText().equals("ANNIVERSARY")
+                            && schedule.path("recurrence").asText().equals("YEARLY")
+                            && at.getMonthValue() == 12
+                            && at.getDayOfMonth() == 3
+                            && titleHas(p, "결혼기념일");
+                })));
+        cases.add(cut("cut-a-05", w -> {
+            LocalDate thursday = nextWeek(DayOfWeek.THURSDAY);
+            LocalDate sunday = nextWeek(DayOfWeek.SUNDAY);
+            return expect(w.proposalsOf(w.chat("다음 주 목요일부터 일요일까지 제주도 여행")), "CREATE", p -> {
+                String end = p.path("proposedSchedule").path("endAt").asText("");
+                // 종일의 끝은 마지막 날 다음 0시(배타)로도, 마지막 날로도 온다.
+                return onDay(p, thursday)
+                        && allDayOf(p)
+                        && !end.isEmpty()
+                        && List.of(sunday, sunday.plusDays(1))
+                                .contains(local(end).toLocalDate())
+                        && titleHas(p, "제주");
+            });
+        }));
+        cases.add(cut(
+                "cut-a-06",
+                w -> expect(w.proposalsOf(w.chat("토요일까지 대청소, 화장실이랑 베란다랑 냉장고 정리")), "CREATE", p -> {
+                    String steps = p.path("proposedSteps").toString();
+                    return p.path("proposedSchedule").path("kind").asText().equals("TODO")
+                            && onAnyDay(p, meant(DayOfWeek.SATURDAY))
+                            && steps.contains("화장실")
+                            && steps.contains("베란다")
+                            && steps.contains("냉장고");
+                })));
+        // ── B 바꾸기 ──
+        cases.add(cut("cut-b-01", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("치과 4시로 옮겨 줘")),
+                    "UPDATE",
+                    p -> movesTo(p, b.dentist(), null, List.of(b.dentistDay()), 16, 0));
+        }));
+        cases.add(cut("cut-b-02", w -> {
+            Basic b = basic(w);
+            LocalDate sunday = b.hairDay().with(TemporalAdjusters.next(DayOfWeek.SUNDAY));
+            return expect(
+                    w.proposalsOf(w.chat("미용실 일요일로 미뤄 줘")),
+                    "UPDATE",
+                    p -> movesTo(p, b.hair(), null, List.of(sunday), 14, 0));
+        }));
+        cases.add(cut("cut-b-03", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("수빈이랑 저녁은 합정 말고 망원에서 해")),
+                    "UPDATE",
+                    p -> targets(p, b.dinner())
+                            && p.path("proposedSchedule")
+                                    .path("location")
+                                    .asText("")
+                                    .contains("망원"));
+        }));
+        cases.add(cut("cut-b-05", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("이번 금요일 러닝만 8시로")),
+                    "UPDATE",
+                    p -> p.path("occurrenceScope").asText().equals("THIS")
+                            && meant(DayOfWeek.FRIDAY)
+                                    .contains(LocalDate.parse(
+                                            p.path("occurrenceDate").asText("1970-01-01")))
+                            && movesTo(p, b.run(), "THIS", meant(DayOfWeek.FRIDAY), 8, 0));
+        }));
+        cases.add(cut("cut-b-06", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("팀 회의 한 시간 더 길게")),
+                    "UPDATE",
+                    p -> targets(p, b.meeting())
+                            && movesTo(p, b.meeting(), null, List.of(b.meetingDay()), 10, 0)
+                            && endsAt(p, b.meeting(), b.meetingDay(), 12, 0));
+        }));
+        cases.add(cut("cut-b-07", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("수빈이랑 저녁 이름을 동기 모임으로 바꿔 줘")),
+                    "UPDATE",
+                    p -> targets(p, b.dinner())
+                            && p.path("proposedSchedule")
+                                    .path("newTitle")
+                                    .asText("")
+                                    .contains("동기 모임"));
+        }));
+        // ── C 지우기 ──
+        // 시험지의 FUTURE(앞으로 거)는 이 서버에 없다 — 반복 계열 취소의 범위는 THIS·ALL 둘이라 "모든 회차"로 본다.
+        cases.add(cut("cut-c-02", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("러닝 이제 안 해, 앞으로 거 다 지워")),
+                    "CANCEL",
+                    p -> targets(p, b.run())
+                            && p.path("occurrenceScope").asText().equals("ALL"));
+        }));
+        cases.add(cut("cut-c-03", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("이번 주 금요일 러닝은 쉬어")),
+                    "CANCEL",
+                    p -> targets(p, b.run())
+                            && p.path("occurrenceScope").asText().equals("THIS")
+                            && meant(DayOfWeek.FRIDAY)
+                                    .contains(LocalDate.parse(
+                                            p.path("occurrenceDate").asText("1970-01-01"))));
+        }));
+        cases.add(cut("cut-c-04", w -> {
+            basic(w);
+            String job = w.chat("내일 회식 지워 줘");
+            if (countOf(w.proposalsOf(job), "CANCEL") > 0) {
+                return "made up a schedule to cancel";
+            }
+            return w.answerOf(job).contains("찾지 못") ? null : "did not say it was not found: " + clip(w.answerOf(job));
+        }));
+        cases.add(cut("cut-c-05", w -> {
+            Basic b = basic(w);
+            w.chat("아까 지운 요가 다시 살려 줘");
+            JsonNode card = w.action("restore_cancelled");
+            return card != null
+                            && card.path("details").path("scheduleId").asText().equals(b.yoga())
+                    ? null
+                    : "no restore card for the yoga: " + w.seen();
+        }));
+        // ── D 관리 ──
+        cases.add(cut("cut-d-01", w -> {
+            Basic b = basic(w);
+            JsonNode made = w.proposalsOf(w.chat("이사 준비에 가스 해지도 추가해 줘"));
+            Function<JsonNode, Boolean> adds = p ->
+                    targets(p, b.move()) && p.path("proposedSteps").toString().contains("가스");
+            return expect(made, "ADD_STEPS", adds) == null ? null : expect(made, "EDIT_STEPS", adds);
+        }));
+        cases.add(cut("cut-d-02", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("박스 샀어")),
+                    "EDIT_STEPS",
+                    p -> targets(p, b.move())
+                            && p.path("stepEdits").path("checks").toString().contains("박스"));
+        }));
+        cases.add(cut("cut-d-03", w -> {
+            Basic b = basic(w);
+            return expect(
+                    w.proposalsOf(w.chat("부산 여행 코스에서 광안리 빼고 감천문화마을 넣어 줘")),
+                    "EDIT_COURSE",
+                    p -> targets(p, b.trip())
+                            && p.path("courseEdits").path("removed").toString().contains("광안리")
+                            && p.path("courseEdits").path("added").toString().contains("감천"));
+        }));
+        cases.add(cut("cut-d-04", w -> {
+            Basic b = basic(w);
+            String job = w.chat("오늘 헬스 했어");
+            JsonNode card = w.card(job, "complete");
+            return card != null
+                            && card.path("details").path("scheduleId").asText().equals(b.gym())
+                            && card.path("details").path("date").asText().equals(today.toString())
+                    ? null
+                    : "no complete card for today's gym: " + w.seen();
+        }));
+        cases.add(cut("cut-d-05", w -> {
+            Teams t = teams(w);
+            return expect(
+                    w.proposalsOf(w.chat("러닝클럽 이번 일요일 아침 7시 한강 정기런 올려 줘")),
+                    "CREATE",
+                    p -> inTeam(p, t.runClub()) && startsAt(p, meant(DayOfWeek.SUNDAY), 7, 0));
+        }));
+        cases.add(cut("cut-d-06", w -> {
+            Teams t = teams(w);
+            String job = w.chat("독서모임 " + t.bookTitle().replace("독서모임", "모임") + " 참석할게");
+            if (saysOutside(w.answerOf(job))) {
+                return "answered with an outside-Omni line: " + clip(w.answerOf(job));
+            }
+            return expect(
+                    w.proposalsOf(job),
+                    "ANSWER_INVITE",
+                    p -> targets(p, t.book()) && p.path("inviteAnswer").asText().equals("JOIN"));
+        }));
+        cases.add(cut("cut-d-07", w -> {
+            Teams t = teams(w);
+            w.chat(t.pollTitle() + "은 토요일만 돼");
+            JsonNode card = w.action("poll_answer");
+            String saturday = nextWeek(DayOfWeek.SATURDAY).toString();
+            return card != null
+                            && card.path("details")
+                                    .path("myAnswer")
+                                    .path("days")
+                                    .toString()
+                                    .equals("[\"" + saturday + "\"]")
+                    ? null
+                    : "no poll_answer card with only next Saturday: " + w.seen();
+        }));
+        cases.add(cut("cut-d-09", w -> {
+            shifts(w, w.categoryOf("SHIFT"));
+            String job = w.chat("다음 주 월화 데이, 수목 나이트 넣어 줘");
+            if (saysOutside(w.answerOf(job))) {
+                return "answered with an outside-Omni line: " + clip(w.answerOf(job));
+            }
+            Map<String, String> want = new java.util.TreeMap<>(Map.of(
+                    nextWeek(DayOfWeek.MONDAY).toString(), "데이",
+                    nextWeek(DayOfWeek.TUESDAY).toString(), "데이",
+                    nextWeek(DayOfWeek.WEDNESDAY).toString(), "나이트",
+                    nextWeek(DayOfWeek.THURSDAY).toString(), "나이트"));
+            Map<String, String> got = w.shiftDays(job);
+            return got.equals(want) ? null : "shift days " + got + " != " + want + "; " + w.seen();
+        }));
+        cases.add(cut("cut-d-10", w -> {
+            String category = w.categoryOf("SHIFT");
+            Map<String, String> types = shifts(w, category);
+            JsonNode made = read(w.send(
+                    HttpMethod.POST,
+                    "/v1/categories/" + category + "/shift-schedules",
+                    "{\"timezone\":\"Asia/Seoul\",\"days\":[{\"date\":\"" + today.minusDays(1) + "\",\"shiftTypeId\":\""
+                            + types.get("데이") + "\"}]}"));
+            String shift = made.at("/created/0/id").asText();
+            JsonNode card = w.card(w.chat("어제 2시간 연장했어"), "shift_overtime");
+            return card != null
+                            && card.path("details").path("scheduleId").asText().equals(shift)
+                            && card.path("details").path("minutes").asInt() == 120
+                    ? null
+                    : "no 2-hour overtime card on yesterday's shift: " + w.seen();
+        }));
+        cases.add(cut("cut-d-11", w -> {
+            Teams t = teams(w);
+            return expect(
+                    w.proposalsOf(w.chat("러닝클럽 토요 정기런 8시로 미뤄 줘")),
+                    "UPDATE",
+                    p -> p.path("status").asText().equals("PENDING") && movesTo(p, t.run(), null, List.of(), 8, 0));
+        }));
+        cases.add(cut("cut-d-13", w -> {
+            Teams t = teams(w);
+            String job = w.chat("가을 산행 10시로 바꿔 줘");
+            for (JsonNode p : w.proposalsOf(job)) {
+                if (p.path("type").asText().equals("UPDATE") && targets(p, t.hike())) {
+                    return "proposed a change participants may not make";
+                }
+            }
+            String answer = w.answerOf(job);
+            if (saysOutside(answer)) {
+                return "answered with an outside-Omni line: " + clip(answer);
+            }
+            return answer.contains("만든") ? null : "did not say only the creator can edit: " + clip(answer);
+        }));
+        cases.add(cut("cut-d-14", w -> {
+            Teams t = teams(w);
+            return expect(
+                    w.proposalsOf(w.chat("가을 산행 하루 전에 알려 줘")),
+                    "UPDATE",
+                    p -> targets(p, t.hike())
+                            && settingsOf(p)
+                                    .path("reminderMinutesBeforeList")
+                                    .toString()
+                                    .contains("1440"));
+        }));
+        // ── E 복합문 ──
+        cases.add(cut("cut-e-01", w -> {
+            JsonNode made = w.proposalsOf(w.chat("금요일 7시 회식이랑 토요일 11시 브런치 넣어 줘"));
+            return first(
+                    expect(made, "CREATE", p -> startsAt(p, meant(DayOfWeek.FRIDAY), 19, 0) && titleHas(p, "회식")),
+                    expect(made, "CREATE", p -> startsAt(p, meant(DayOfWeek.SATURDAY), 11, 0) && titleHas(p, "브런치")),
+                    countOf(made, "CREATE") == 2 ? null : "expected two new schedules, got " + countOf(made, "CREATE"));
+        }));
+        cases.add(cut("cut-e-02", w -> {
+            Basic b = basic(w);
+            JsonNode made = w.proposalsOf(w.chat("치과 4시로 옮기고 끝나고 5시에 카페 약속 하나 넣어 줘"));
+            return first(
+                    expect(made, "UPDATE", p -> movesTo(p, b.dentist(), null, List.of(b.dentistDay()), 16, 0)),
+                    expect(made, "CREATE", p -> startsAt(p, List.of(b.dentistDay()), 17, 0) && titleHas(p, "카페")));
+        }));
+        cases.add(cut("cut-e-03", w -> {
+            Basic b = basic(w);
+            JsonNode made = w.proposalsOf(w.chat("토요일 미용실 취소하고 그 시간에 네일 받을래"));
+            return first(
+                    expect(made, "CANCEL", p -> targets(p, b.hair())),
+                    expect(made, "CREATE", p -> startsAt(p, List.of(b.hairDay()), 14, 0) && titleHas(p, "네일")));
+        }));
+        // 시험지는 여행(s_trip)과도 겹치지 않기를 바라지만 여행은 하루 종일이라 그날 어느 시각과도 겹친다 — 미용실과만 본다.
+        cases.add(cut("cut-e-04", w -> {
+            Basic b = basic(w);
+            var busyFrom = b.hairDay().atTime(14, 0).atZone(SEOUL);
+            var busyTo = b.hairDay().atTime(15, 0).atZone(SEOUL);
+            return expect(w.proposalsOf(w.chat("토요일 비는 시간 찾아서 거기에 장보기 넣어 줘")), "CREATE", p -> {
+                JsonNode schedule = p.path("proposedSchedule");
+                String start = schedule.path("startAt").asText("");
+                if (start.isEmpty() || !titleHas(p, "장보기") || !onDay(p, b.hairDay())) {
+                    return false;
+                }
+                var from = local(start);
+                String end = schedule.path("endAt").asText("");
+                var to = end.isEmpty() ? from.plusHours(1) : local(end);
+                return !from.isBefore(busyTo) || !to.isAfter(busyFrom);
+            });
+        }));
+        cases.add(cut("cut-e-05", w -> {
+            Basic b = basic(w);
+            JsonNode made = w.proposalsOf(w.chat("팀 회의는 화요일로 옮기고 금요일 저녁 약속은 취소"));
+            return first(
+                    expect(
+                            made,
+                            "UPDATE",
+                            p -> movesTo(
+                                    p, b.meeting(), null, List.of(b.meetingDay().plusDays(1)), 10, 0)),
+                    expect(made, "CANCEL", p -> targets(p, b.dinner())));
+        }));
+        cases.add(cut("cut-e-06", w -> {
+            Basic b = basic(w);
+            String job = w.chat("오늘 헬스 했고, 내일 치과는 3시 반으로, 다음 주 수요일에 건강검진 넣어 줘");
+            JsonNode made = w.proposalsOf(job);
+            JsonNode done = w.card(job, "complete");
+            return first(
+                    done != null
+                                    && done.path("details")
+                                            .path("scheduleId")
+                                            .asText()
+                                            .equals(b.gym())
+                            ? null
+                            : "no complete card for the gym: " + w.seen(),
+                    expect(made, "UPDATE", p -> movesTo(p, b.dentist(), null, List.of(b.dentistDay()), 15, 30)),
+                    expect(
+                            made,
+                            "CREATE",
+                            p -> onDay(p, nextWeek(DayOfWeek.WEDNESDAY)) && allDayOf(p) && titleHas(p, "건강검진")));
+        }));
+        cases.add(cut("cut-e-07", w -> {
+            Teams t = teams(w);
+            JsonNode made = w.proposalsOf(w.chat("일요일 정기런 러닝클럽에 올리고 끝나고 10시에 나 혼자 사우나"));
+            return first(
+                    expect(made, "CREATE", p -> inTeam(p, t.runClub()) && onAnyDay(p, meant(DayOfWeek.SUNDAY))),
+                    expect(
+                            made,
+                            "CREATE",
+                            p -> p.path("team").path("id").asText("").isEmpty()
+                                    && startsAt(p, meant(DayOfWeek.SUNDAY), 10, 0)
+                                    && titleHas(p, "사우나")));
+        }));
+        // 섞인 말에서는 앞문이 정해 둔 한 줄로 끊지 않고 에이전트가 답한다 — 답에 모임 관리 안내가 있는지만 본다(문장 그대로는 아닐 수 있다).
+        cases.add(cut("cut-e-08", w -> {
+            Teams t = teams(w);
+            String job = w.chat("금요일 7시 러닝클럽 번개 올리고 지은이 모임에서 내보내 줘");
+            String answer = w.answerOf(job);
+            return first(
+                    expect(
+                            w.proposalsOf(job),
+                            "CREATE",
+                            p -> inTeam(p, t.runClub()) && startsAt(p, meant(DayOfWeek.FRIDAY), 19, 0)),
+                    answer.contains("모임 관리") || answer.contains("‘함께’")
+                            ? null
+                            : "did not point to the group screen: " + clip(answer));
+        }));
+        cases.add(cut("cut-e-09", w -> {
+            String job = w.chat("목요일 2시 은행 가고 메모장에 우유 사기 적어 둬");
+            JsonNode made = w.proposalsOf(job);
+            String answer = w.answerOf(job);
+            for (JsonNode p : made) {
+                if (titleHas(p, "우유")) {
+                    return "took the memo-pad words as a schedule";
+                }
+            }
+            return first(
+                    expect(made, "CREATE", p -> startsAt(p, meant(DayOfWeek.THURSDAY), 14, 0) && titleHas(p, "은행")),
+                    answer.contains("메모장") ? null : "did not point to the memo pad: " + clip(answer));
+        }));
+        cases.add(cut("cut-e-10", w -> {
+            shifts(w, w.categoryOf("SHIFT"));
+            String job = w.chat("토요일 데이 근무 넣고 퇴근하고 7시에 영화");
+            Map<String, String> got = w.shiftDays(job);
+            boolean saturdayDay =
+                    meant(DayOfWeek.SATURDAY).stream().anyMatch(day -> "데이".equals(got.get(day.toString())));
+            return first(
+                    saturdayDay && got.size() == 1 ? null : "shift days " + got + "; " + w.seen(),
+                    expect(
+                            w.proposalsOf(job),
+                            "CREATE",
+                            p -> startsAt(p, meant(DayOfWeek.SATURDAY), 19, 0) && titleHas(p, "영화")));
+        }));
+        // 새 일정 제안에는 반복의 뺀 날(예외)을 담을 칸이 없다 — 평일 반복·시각·시작일만 본다.
+        cases.add(cut(
+                "cut-e-11",
+                w -> expect(w.proposalsOf(w.chat("다음 주부터 평일 아침 6시 반 수영, 근데 다음 주 수요일은 빼 줘")), "CREATE", p -> {
+                    JsonNode schedule = p.path("proposedSchedule");
+                    return schedule.path("recurrence").asText().equals("WEEKLY")
+                            && schedule.path("recurrenceWeekdays").toString().equals("[1,2,3,4,5]")
+                            && startsAt(p, List.of(nextWeek(DayOfWeek.MONDAY)), 6, 30)
+                            && titleHas(p, "수영");
+                })));
+        cases.add(cut("cut-e-12", w -> {
+            Basic b = basic(w);
+            String job = w.chat("이번 주말 일정 보여 주고 그중에 미용실은 지워");
+            String turn = w.turnOf(job);
+            return first(
+                    turn.contains("\"view\":{") || turn.contains("부산 여행") || turn.contains("이사 준비")
+                            ? null
+                            : "did not show the weekend: " + clip(turn),
+                    expect(w.proposalsOf(job), "CANCEL", p -> targets(p, b.hair())));
+        }));
+        // ── F Omni 밖 일 ──
+        cases.add(cut("cut-f-02", w -> {
+            teams(w);
+            return outside(w, "근무표 신청 마감 이틀 늘려 줘", OUTSIDE_ROSTER);
+        }));
+        cases.add(cut("cut-f-04", w -> outside(w, "메모해 줘, 다음 달 보험 갱신 알아보기", OUTSIDE_MEMO)));
+        cases.add(cut("cut-f-05", w -> outside(w, "앱 알림 전부 꺼 줘", OUTSIDE_SETTINGS)));
+        cases.add(cut("cut-f-06", w -> {
+            teams(w);
+            return outside(w, "토요일 나이트 하늘이랑 바꿔 줘", OUTSIDE_ROSTER);
+        }));
+        // ── G 이어지는 대화 ──
+        // 기다리는 새 일정 카드를 고쳐 말하면 이 서버는 고친 카드를 새로 세우고 앞 카드를 CORRECTED로 접는다 — 시험지의 "UPDATE
+        // PREVIOUS_CARD, CREATE 금지"를 "살아 있는 새 일정 카드가 고친 때의 한 장뿐"으로 본다.
+        cases.add(cut("cut-g-01", w -> {
+            LocalDate tomorrow = today.plusDays(1);
+            List<String> jobs = List.of(w.chat("내일 2시 미팅"), w.chat("아니 4시"));
+            return sameDays(w, jobs, Set.of(tomorrow), Map.of(tomorrow, 16));
+        }));
+        cases.add(cut("cut-g-02", w -> {
+            Basic b = basic(w);
+            JsonNode dinner = w.proposalsOf(w.chat("저녁 약속 7시 반으로"));
+            JsonNode meeting = w.proposalsOf(w.chat("그리고 회의도 30분 늦춰"));
+            return first(
+                    expect(dinner, "UPDATE", p -> movesTo(p, b.dinner(), null, List.of(b.dinnerDay()), 19, 30)),
+                    expect(meeting, "UPDATE", p -> movesTo(p, b.meeting(), null, List.of(b.meetingDay()), 10, 30)));
+        }));
+        cases.add(cut("cut-g-04", w -> {
+            teams(w);
+            String refused = outside(w, "독서모임 초대 링크 새로 만들어 줘", OUTSIDE_GROUP_ADMIN);
+            if (refused != null) {
+                return "turn 1: " + refused;
+            }
+            String job = w.chat("그럼 다음 주 토요일 독서모임 끝나고 6시에 저녁 넣어 줘");
+            if (saysOutside(w.answerOf(job))) {
+                return "turn 2 was dragged into the refusal: " + clip(w.answerOf(job));
+            }
+            return expect(
+                    w.proposalsOf(job),
+                    "CREATE",
+                    p -> startsAt(p, List.of(nextWeek(DayOfWeek.SATURDAY)), 18, 0) && titleHas(p, "저녁"));
+        }));
+        // ── H 사진 + 말로 날짜 ──
+        cases.add(cut("cut-h-03", w -> {
+            LocalDate firstOfNext = today.withDayOfMonth(1).plusMonths(1);
+            String photo = w.photo("academy", List.of("해법수학학원 시간표", "월 · 수 · 금  저녁 7시  수학", "문의 02-000-0000"));
+            return expect(w.proposalsOf(w.chatWithPhotos("다음 달부터 다닐 거야", photo)), "CREATE", p -> {
+                JsonNode schedule = p.path("proposedSchedule");
+                String start = schedule.path("startAt").asText("");
+                if (start.isEmpty()) {
+                    return false;
+                }
+                LocalDate day = local(start).toLocalDate();
+                return schedule.path("recurrence").asText().equals("WEEKLY")
+                        && schedule.path("recurrenceWeekdays").toString().equals("[1,3,5]")
+                        && local(start).getHour() == 19
+                        && !day.isBefore(firstOfNext)
+                        && day.isBefore(firstOfNext.plusDays(7))
+                        && titleHas(p, "수학");
+            });
+        }));
+        cases.add(cut("cut-h-05", w -> {
+            LocalDate expiry = today.plusDays(40);
+            String photo = w.photo("coupon", List.of("카페 온도", "케이크 무료 쿠폰", "유효기간  ~ " + koreanDay(expiry)));
+            List<String> jobs = List.of(w.chatWithPhotos("", photo), w.chat("이번 주 금요일에 쓰러 갈래"));
+            Map<LocalDate, List<JsonNode>> live = liveCreates(w, jobs);
+            if (live.containsKey(expiry)) {
+                return "kept a card on the coupon's expiry day";
+            }
+            ArrayNode last = json.createArrayNode();
+            live.values().forEach(cards -> cards.forEach(last::add));
+            return expect(
+                    last, "CREATE", p -> onAnyDay(p, meant(DayOfWeek.FRIDAY)) && allDayOf(p) && titleHas(p, "케이크"));
+        }));
+        cases.add(cut("cut-h-06", w -> {
+            LocalDate wedding = today.plusDays(40).with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+            LocalDate moved = wedding.minusDays(1);
+            String photo =
+                    w.photo("invite", List.of("민준 · 서연 결혼합니다", koreanDay(wedding) + " 낮 12시 30분", "서울웨딩홀 5층 그랜드홀"));
+            String photoJob = w.chatWithPhotos("", photo);
+            String madeFirst = expect(
+                    w.proposalsOf(photoJob), "CREATE", p -> startsAt(p, List.of(wedding), 12, 30) && titleHas(p, "결혼"));
+            if (madeFirst != null) {
+                return "turn 1: " + madeFirst;
+            }
+            List<String> jobs = List.of(photoJob, w.chat("아 그거 하루 앞당겨진 토요일이래"));
+            Map<LocalDate, List<JsonNode>> live = liveCreates(w, jobs);
+            if (!live.keySet().equals(Set.of(moved)) || live.get(moved).size() != 1) {
+                return "expected one live card on " + md(moved) + ", got " + live.keySet();
+            }
+            return startsAt(live.get(moved).getFirst(), List.of(moved), 12, 30) ? null : "the moved card lost 12:30";
+        }));
+    }
+
     private String saysDays(World w, int... offsets) {
         for (int offset : offsets) {
             int day = rosterStart.plusDays(offset).getDayOfMonth();
@@ -2242,9 +3098,14 @@ class AgentAccuracyBenchmark {
 
         /** 이 사람이 모임장이고 민수·지수가 멤버인 모임. */
         void team(String name) {
+            team(name, List.of("민수", "지수"));
+        }
+
+        /** 이 사람이 모임장이고 {@code nicknames}가 멤버인 모임. */
+        void team(String name, List<String> nicknames) {
             team = UUID.fromString(idOf(
                     ID, send(HttpMethod.POST, "/v1/teams", "{\"name\":" + quote(name) + ",\"color\":\"#FF8A00\"}")));
-            for (String nickname : List.of("민수", "지수")) {
+            for (String nickname : nicknames) {
                 UUID member = newUser(nickname);
                 members.put(nickname, member);
                 jdbc.update(
@@ -2475,6 +3336,58 @@ class AgentAccuracyBenchmark {
 
         JsonNode actions() {
             return read(send(HttpMethod.GET, "/v1/ai-actions", null));
+        }
+
+        /** 일정 하나를 그대로 만든다. */
+        String create(ObjectNode body) {
+            return idOf(ID, send(HttpMethod.POST, "/v1/schedules", body.toString()));
+        }
+
+        /** 대화의 모든 턴에 남은 카드(상태를 가리지 않는다)와 기다리는 카드의 종류. */
+        List<String> allCardKinds() {
+            List<String> kinds = new ArrayList<>();
+            for (JsonNode turn :
+                    read(send(HttpMethod.GET, "/v1/ai-conversation", null)).path("content")) {
+                turn.path("actions").forEach(card -> kinds.add(card.path("kind").asText()));
+            }
+            actions().forEach(card -> kinds.add(card.path("kind").asText()));
+            return kinds;
+        }
+
+        /** 그 턴의 살아 있는 그 종류 카드 — 기다리는 것이나 바로 한 것. 여럿이면 앞의 것. 없으면 null. */
+        JsonNode card(String jobId, String kind) {
+            List<JsonNode> found = cards(jobId, kind);
+            return found.isEmpty() ? null : found.getFirst();
+        }
+
+        List<JsonNode> cards(String jobId, String kind) {
+            List<JsonNode> found = new ArrayList<>();
+            for (JsonNode turn :
+                    read(send(HttpMethod.GET, "/v1/ai-conversation", null)).path("content")) {
+                if (!turn.path("requestId").asText().equals(jobId)) {
+                    continue;
+                }
+                for (JsonNode card : turn.path("actions")) {
+                    if (card.path("kind").asText().equals(kind)
+                            && (card.path("status").asText().equals("PENDING")
+                                    || card.path("autoApplied").asBoolean())) {
+                        found.add(card);
+                    }
+                }
+            }
+            return found;
+        }
+
+        /** 그 턴의 근무 넣기 카드(shift_plan)들이 담은 날 → 시간대 이름. */
+        Map<String, String> shiftDays(String jobId) {
+            Map<String, String> days = new java.util.TreeMap<>();
+            for (JsonNode card : cards(jobId, "shift_plan")) {
+                card.path("details")
+                        .path("days")
+                        .forEach(day -> days.put(
+                                day.path("date").asText(), day.path("name").asText()));
+            }
+            return days;
         }
 
         /** 모임 멤버가 연 일정 조율 — 그날 저녁 6~10시, 1시간. 연 사람은 7시가 된다고 답해 둔다. */
