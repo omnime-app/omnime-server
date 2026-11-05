@@ -95,17 +95,18 @@ class PromptCatalogTest {
         assertThatThrownBy(() -> catalog.text("other")).hasMessageContaining("unknown prompt: other");
     }
 
-    /** 실린 목록이 읽힌다 — 분석·종류·방 판정 지시문과 에이전트 지시문. 옛 해석 길의 지시문은 없다. */
+    /** 실린 목록이 읽힌다 — 종류·방 판정 지시문과 에이전트 지시문. 옛 해석 길·근무·분석 지시문은 없다(2026-11-06). */
     @Test
     void theBundledCatalogLoads() {
         PromptCatalog bundled = PromptCatalog.bundled();
 
-        assertThat(bundled.version("analyze")).isEqualTo("analyze-2026-10-28");
         assertThat(bundled.version("route-relevant")).isEqualTo("route-relevant-2026-10-16");
-        assertThat(bundled.version("agent-guide")).isEqualTo("agent-guide-2026-11-03b");
+        assertThat(bundled.version("agent-guide")).isEqualTo("agent-guide-2026-11-06");
         assertThat(bundled.version("agent-continues")).isEqualTo("agent-continues-2026-11-02");
-        assertThat(bundled.version("agent-roster")).isEqualTo("agent-roster-2026-11-05");
-        assertThat(bundled.version("agent-route")).isEqualTo("agent-route-2026-11-01");
+        assertThat(bundled.version("agent-route")).isEqualTo("agent-route-2026-11-06");
         assertThatThrownBy(() -> bundled.text("router")).hasMessageContaining("unknown prompt: router");
+        for (String removed : java.util.List.of("analyze", "agent-analyze", "agent-roster")) {
+            assertThatThrownBy(() -> bundled.text(removed)).hasMessageContaining("unknown prompt: " + removed);
+        }
     }
 }

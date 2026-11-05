@@ -18,7 +18,6 @@ import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
-import com.jaeychoi.omnime.domain.assistant.AgentMessage;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
 import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
@@ -54,7 +53,7 @@ class AgentOthersTextE2ETest extends RosterE2ESupport {
     // ---- 카드 없는 쓰기 → 카드 ----
 
     @Test
-    void cardlessWritesInATurnThatReadAGroupScheduleBecomeCardsThatWriteOnConfirm() throws Exception {
+    void aCardlessWriteInATurnThatReadAGroupScheduleBecomesACardThatWritesOnConfirm() throws Exception {
         UUID leader = person("모임장");
         UUID bob = person("밥");
         UUID carol = person("캐럴");
@@ -67,57 +66,31 @@ class AgentOthersTextE2ETest extends RosterE2ESupport {
                 "토요일 러닝 7시",
                 inDays(3),
                 ", \"audience\": \"SELECTED\", \"targetUserIds\": [\"" + carol + "\"], \"applyOpen\": true");
-        String groceries = memo(bob, "장보기");
-
-        model.then(request -> calls(call("ask_team", "{\"task\":\"토요일 모임 일정 보고 메모해 줘\"}")))
+        model.then(request -> calls(call("ask_team", "{\"task\":\"토요일 모임 일정 숨겨 줘\"}")))
                 .then(request -> calls(call("list_teams", "{}")))
                 .then(request -> calls(call("list_team_schedules", "{\"team\":\"t1\"}")))
                 .then(request -> calls(call(
                         "set_team_schedule_hidden", "{\"schedule\":\"" + firstRefIn(request) + "\",\"hidden\":true}")))
                 .then(request -> AgentModelReply.answer("숨기기 카드"))
-                .then(request -> calls(call("ask_schedule", "{\"task\":\"토요일 러닝 메모해 줘\"}")))
-                .then(request -> calls(call("list_memos", "{}")))
-                .then(request -> calls(
-                        call("write_memo", "{\"text\":\"토요일 러닝 7시\"}"),
-                        call("edit_memo", "{\"memo\":\"" + memoRefIn(request, "장보기") + "\",\"text\":\"장보기 우유\"}")))
-                .then(request -> AgentModelReply.answer("메모 카드"))
                 .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
-        runInterpretationJob.run(UUID.fromString(submit(bob, "토요일 모임 일정 보고 메모해 줘")));
+        runInterpretationJob.run(UUID.fromString(submit(bob, "토요일 모임 일정 숨겨 줘")));
 
         List<AgentModelRequest> requests = model.requests();
         String hideResult = requests.get(4).messages().getLast().text();
-        List<AgentMessage> memoMessages = requests.get(8).messages();
-        String writeResult = memoMessages.get(memoMessages.size() - 2).text();
-        String editResult = memoMessages.getLast().text();
-        for (String result : List.of(hideResult, writeResult, editResult)) {
-            assertThat(result)
-                    .as(result)
-                    .contains("\"asked_first\":\"" + AutoApply.READ_OTHERS_TEXT + "\"")
-                    .contains("\"waiting_for\"");
-        }
-        assertThat(memoTexts(bob)).as("누르기 전에는 메모가 그대로다").containsExactly("장보기");
+        assertThat(hideResult)
+                .as(hideResult)
+                .contains("\"asked_first\":\"" + AutoApply.READ_OTHERS_TEXT + "\"")
+                .contains("\"waiting_for\"");
         assertThat(dismissals(running, bob)).as("누르기 전에는 숨기지 않는다").isZero();
-        assertThat(pendingKinds(bob)).containsExactlyInAnyOrder("team_schedule_hidden", "write_memo", "edit_memo");
-        JsonNode editCard = card(bob, "edit_memo");
-        assertThat(editCard.path("details").path("before").asText()).isEqualTo("장보기");
-        assertThat(editCard.path("details").path("text").asText()).isEqualTo("장보기 우유");
-        assertThat(editCard.path("details").path("open").path("memoId").asText())
-                .isEqualTo(groceries);
-        assertThat(editCard.path("details").path("edit").path("text").asText()).isEqualTo("장보기 우유");
+        assertThat(pendingKinds(bob)).containsExactlyInAnyOrder("team_schedule_hidden");
         JsonNode hideCard = card(bob, "team_schedule_hidden");
         assertThat(hideCard.path("details").path("title").asText()).isEqualTo("토요일 러닝 7시");
         assertThat(hideCard.path("details").path("open").path("scheduleId").asText())
                 .isEqualTo(running);
 
-        for (String kind : List.of("team_schedule_hidden", "write_memo", "edit_memo")) {
-            ResponseEntity<String> confirmed =
-                    post("/v1/ai-actions/" + card(bob, kind).path("id").asText() + "/confirm", as(bob), "");
-            assertThat(confirmed.getStatusCode())
-                    .as(kind + " " + confirmed.getBody())
-                    .isEqualTo(HttpStatus.OK);
-        }
-
-        assertThat(memoTexts(bob)).containsExactlyInAnyOrder("장보기 우유", "토요일 러닝 7시");
+        ResponseEntity<String> confirmed = post(
+                "/v1/ai-actions/" + card(bob, "team_schedule_hidden").path("id").asText() + "/confirm", as(bob), "");
+        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(dismissals(running, bob)).isOne();
     }
 

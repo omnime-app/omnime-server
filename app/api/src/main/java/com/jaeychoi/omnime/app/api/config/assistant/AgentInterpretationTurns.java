@@ -28,7 +28,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationAnswer;
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationImage;
 import com.jaeychoi.omnime.domain.interpretation.ai.SentMessage;
 import com.jaeychoi.omnime.domain.interpretation.ai.UserTimezoneResolver;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.AgentAnalysis;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.RoomRelevance;
 import com.jaeychoi.omnime.domain.interpretation.job.AssistantTurns;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
@@ -55,8 +54,7 @@ import lombok.RequiredArgsConstructor;
  * (MentionAccess), 그사이 모임을 나갔을 수 있어 턴이 시작될 때 다시 본다.
  *
  * <p>에이전트가 아직 다루지 못하는 요청은 맡지 않는다(해석 길이 답한다). 도구가 생기는 차례로 옮긴다(설계 문서 옮기는 순서):
- * 메신저 묶음에 사진이 든 것(방 글에는 사진이 오지 않는다 — 오면 해석 길이다). 상세 분석은 분석 에이전트가, 메신저 묶음은 메신저 에이전트가
- * 맡는다. AI 대화의 사진·메모도 맡는다 — 사진은 이번 실행의 모델 부르기에만 붙고, 메모는 적은 때와 함께 말 뒤에 싣는다.
+ * 메신저 묶음에 사진이 든 것(방 글에는 사진이 오지 않는다 — 오면 해석 길이다). 메신저 묶음은 메신저 에이전트가 맡는다. AI 대화의 사진·메모도 맡는다 — 사진은 이번 실행의 모델 부르기에만 붙고, 메모는 적은 때와 함께 말 뒤에 싣는다.
  *
  * <p><b>사진 이어 찾기</b>(2026-11-02): 사진 요청의 묶음 제안이 상한에서 남겼으면 어디까지 만들었는지를 요청에 남긴다({@code continue_after}).
  * [남은 일정 찾기]로 온 요청은 사슬 맨 앞 요청의 말·메모·고른 것을 다시 싣고, 기준 이후만 찾으라는 한 줄을 붙이며, 기준을 도구 문맥으로도 넘겨
@@ -74,7 +72,6 @@ public final class AgentInterpretationTurns implements AssistantTurns {
     private final AnswerTurn answerTurn;
     private final ScheduleProposalRepository proposals;
     private final UserTimezoneResolver timezones;
-    private final AgentAnalysis analysis;
     private final RoomRelevance roomRelevance;
     private final RoomContextLookup roomContext;
     private final InterpretationImageResolver images;
@@ -83,9 +80,6 @@ public final class AgentInterpretationTurns implements AssistantTurns {
 
     @Override
     public Optional<InterpretationAnswer> answer(InterpretationJob job) {
-        if (job.purpose() == InterpretationPurpose.ANALYZE) {
-            return Optional.of(analyze(job));
-        }
         if (handlesRoom(job)) {
             return Optional.of(room(job));
         }
@@ -254,31 +248,6 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                     .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.PHOTO_UNAVAILABLE));
         }
         return first;
-    }
-
-    /**
-     * ✦ AI 분석 — 분석 에이전트가 이 요청의 일정 하나를 읽는다. 일정이 그사이 사라졌거나 고칠 자리를 잃었으면 모델을 부르지 않는다. 내민
-     * 것이 없으면 분석 길처럼 빈손({@code NOTHING_TO_CHANGE})이다 — 앱의 분석 빈 화면이 그대로 그린다.
-     */
-    private InterpretationAnswer analyze(InterpretationJob job) {
-        String notes =
-                job.messages().isEmpty() ? null : job.messages().getFirst().text();
-        String text = analysis.turnText(job.userId(), job.targetScheduleId(), notes, job.createdAt())
-                .orElseThrow(() -> new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE));
-        AnswerTurn.Turn turn = answerTurn.answer(
-                AgentPrincipal.of(job.userId(), AgentChannel.ANALYSIS),
-                timezones.timezoneOf(job.userId()),
-                AssistantAgents.ANALYZE.key(),
-                text,
-                List.of(),
-                List.of(),
-                Optional.empty(),
-                Optional.of(job.id()));
-        List<ScheduleProposal> made = proposalsOf(turn, job);
-        if (made.isEmpty()) {
-            throw new NoScheduleFoundException(InterpretationFailureReason.NOTHING_TO_CHANGE);
-        }
-        return InterpretationAnswer.answering(made, turn.answer().orElse(null));
     }
 
     /**

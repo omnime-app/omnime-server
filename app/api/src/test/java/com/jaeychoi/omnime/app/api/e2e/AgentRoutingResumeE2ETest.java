@@ -37,7 +37,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
-import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.Decision;
 import com.jaeychoi.omnime.domain.interpretation.ai.decision.DecisionGateway;
@@ -47,14 +46,13 @@ import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
 import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
- * 앞문이 이 턴을 하던 일의 주인에게 보낸다(2026-11-02 실측 두 문항, 2/2 실패) — 실제 앞문·도구·관문·대화 표·세션 자리에 모델만 대역이다. 판정 모델(Jev)은
- * 실측에서 낸 판정을 그대로 낸다(말마다 정해 둔다).
+ * 앞문이 이 턴을 하던 일의 주인에게 보낸다 — 실제 앞문·도구·관문·대화 표에 모델만 대역이다. 판정 모델(Jev)은 말마다 정해 둔 판정을 낸다.
  *
  * <ul>
- *   <li>{@code card-edit-team-corrected} — "러닝크루 이름 러닝으로 바꿔 줘"를 판정이 일정 바꾸기로 확신해도 모임 에이전트가 받고, "아니 러닝클럽으로"도
- *       카드를 만든 모임 에이전트가 받아 카드가 러닝클럽 하나로 남는다. 카드가 기다려도 새 일정은 일정 에이전트다.
- *   <li>{@code roster-session-switch-resume} — 근무표 만들기 세션 뒤 딴 일(미용실 카드)을 하고 "아까 근무표 이어서 할게, A 규칙으로"라고 하면 근무
- *       에이전트가 세션을 A 규칙으로 잇는다. 세션이 열려 있어도 미용실 카드를 고치는 말은 일정 에이전트다.
+ *   <li>{@code card-edit-team-corrected}(2026-11-02 실측) — "러닝크루 이름 러닝으로 바꿔 줘"를 판정이 일정 바꾸기로 확신해도 모임 에이전트가 받는다.
+ *       모임 관리는 Omni 밖 일이라(2026-11-06) 모임 에이전트는 화면을 알려 줄 뿐 카드를 만들지 않는다
+ *   <li>앞 카드를 고쳐 말하면("아니 4시로") 판정 전에 카드를 만든 일정 에이전트가 받는다
+ *   <li>Omni 밖 일(2026-11-06) — 모임장 넘기기·근무표·공유·메모장·설정은 판정이 확신하면 모델 없이 그 화면을 알려 주는 한 줄로 답한다
  * </ul>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -135,9 +133,6 @@ class AgentRoutingResumeE2ETest {
     @Autowired
     private RunInterpretationJob runInterpretationJob;
 
-    @Autowired
-    private ConversationDrafts conversationDrafts;
-
     private final ObjectMapper json = new ObjectMapper();
     private final List<UUID> people = new ArrayList<>();
     private final List<String> teams = new ArrayList<>();
@@ -161,134 +156,73 @@ class AgentRoutingResumeE2ETest {
     }
 
     @Test
-    @DisplayName("모임 이름 바꾸기는 판정이 일정 바꾸기여도 모임 에이전트가, 고쳐 말하기는 카드를 만든 모임 에이전트가 받는다")
-    void aGroupRenameAndItsCorrectionStayWithTheTeamAgent() {
+    @DisplayName("모임 이름 바꾸기는 판정이 일정 바꾸기여도 모임 에이전트가 받는다")
+    void aGroupRenameGoesToTheTeamAgent() {
         teams.add(team("러닝크루"));
-        // 실측(11-02): 판정은 두 말 모두 일정 바꾸기로 확신했다.
+        // 실측(11-02): 판정은 일정 바꾸기로 확신했다.
         routes.sure("러닝크루 이름 러닝으로 바꿔 줘", "MODIFY");
-        routes.sure("아니 러닝클럽으로", "MODIFY");
-        routes.sure("내일 3시 치과 넣어 줘", "CREATE");
 
-        model.then(request -> calls(call("list_teams", "{}")))
-                .then(request -> calls(call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"러닝\"}")))
-                .then(request -> AgentModelReply.answer("이름을 러닝으로 바꾸는 카드를 만들었어요."));
+        model.then(request -> AgentModelReply.answer("모임 관리는 Omni가 하지 않아요. ‘함께’ 탭의 모임 화면에서 할 수 있어요."));
         turn("러닝크루 이름 러닝으로 바꿔 줘");
 
         assertThat(model.requests().getFirst().agentKey()).isEqualTo("team");
-        assertThat(editTeamNames()).containsExactly("러닝");
-
-        model.reset();
-        model.then(request -> calls(call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"러닝클럽\"}")))
-                .then(request -> AgentModelReply.answer("러닝클럽으로 고친 카드를 만들었어요."));
-        turn("아니 러닝클럽으로");
-
-        assertThat(model.requests().getFirst().agentKey())
-                .as("기다리는 카드를 만든 에이전트")
-                .isEqualTo("team");
-        assertThat(routes.asked).as("고쳐 말하기는 판정 전에 코드가 가른다").doesNotContain("아니 러닝클럽으로");
-        assertThat(editTeamNames()).as("옛 카드는 닫히고 고친 카드 하나").containsExactly("러닝클럽");
-
-        model.reset();
-        model.then(request -> AgentModelReply.answer("치과를 넣을게요."));
-        turn("내일 3시 치과 넣어 줘");
-
-        assertThat(model.requests().getFirst().agentKey())
-                .as("모임 카드가 기다려도 새 일정은 판정대로 일정 에이전트")
-                .isEqualTo("schedule");
+        assertThat(model.requests().getFirst().tools())
+                .as("모임 에이전트에 모임 관리 도구가 없다")
+                .noneMatch(tool -> tool.name().equals("propose_edit_team"));
     }
 
     @Test
-    @DisplayName("근무표 만들기 세션은 딴 일의 카드 뒤에도 '아까 근무표 이어서'로 근무 에이전트가 잇는다")
-    void anOpenRosterSessionResumesAfterADetourCard() {
-        String cafe = team("카페팀");
-        teams.add(cafe);
-        rule(cafe, "A 규칙");
-        rule(cafe, "B 규칙");
+    @DisplayName("기다리는 일정 카드를 고쳐 말하면 판정 전에 카드를 만든 일정 에이전트가 받는다")
+    void aCorrectionOfAWaitingCardStaysWithTheScheduleAgent() {
         LocalDate tomorrow = LocalDate.now(SEOUL).plusDays(1);
-        int year = LocalDate.now(SEOUL).plusMonths(1).getYear();
-        routes.sure("12월 근무표 짜 줘", "ROSTER");
-        // 실측(11-02): 미용실은 안내가 받았다(판정 확신 낮음). 이어서 말은 판정 전에 "아까"로 일정 카드의 주인에게 갔다.
-        routes.sure("아까 근무표 이어서 할게, A 규칙으로", "MODIFY");
-        routes.sure("아니 미용실은 4시로", "MODIFY");
+        routes.sure("내일 오후 3시 미용실 넣어 줘", "CREATE");
 
-        model.then(request -> calls(
-                        call("roster_session_set", "{\"from\":\"" + year + "-12-01\",\"to\":\"" + year + "-12-31\"}")))
-                .then(request -> AgentModelReply.answer("어느 근무 규칙으로 만들까요?"));
-        turn("12월 근무표 짜 줘");
-        assertThat(model.requests().getFirst().agentKey()).isEqualTo("roster");
-        assertThat(session()).as("세션이 열렸다").isNotNull();
-
-        model.reset();
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"내일 오후 3시 미용실 넣어 줘\"}")))
-                .then(request -> calls(call(
+        model.then(request -> calls(call(
                         "propose_creates",
                         "{\"items\":[{\"title\":\"미용실\",\"start\":\"" + tomorrow + "T15:00\",\"confidence\":95}]}")))
-                .then(request -> AgentModelReply.answer("미용실 일정을 제안했어요."))
-                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
+                .then(request -> AgentModelReply.answer("미용실 일정을 제안했어요."));
         turn("내일 오후 3시 미용실 넣어 줘");
-        assertThat(model.requests().get(1).agentKey()).isEqualTo("schedule");
-        assertThat(model.requests().get(2).messages().getLast().text()).contains("waiting_because");
-
-        model.reset();
-        model.then(request -> calls(call("roster_session_set", "{\"rule\":\"A 규칙\"}")))
-                .then(request -> AgentModelReply.answer("A 규칙으로 할게요. 누가 근무할까요?"));
-        turn("아까 근무표 이어서 할게, A 규칙으로");
-
-        assertThat(model.requests().getFirst().agentKey())
-                .as("열린 세션의 주인 — 미용실 카드를 만든 일정 에이전트가 아니다")
-                .isEqualTo("roster");
-        assertThat(session().path("rule").path("name").asText()).isEqualTo("A 규칙");
+        assertThat(model.requests().getFirst().agentKey()).isEqualTo("schedule");
 
         model.reset();
         model.then(request -> AgentModelReply.answer("미용실을 4시로 고칠게요."));
         turn("아니 미용실은 4시로");
 
-        assertThat(model.requests().getFirst().agentKey())
-                .as("세션이 열려 있어도 미용실 카드를 고치는 말은 일정 에이전트")
-                .isEqualTo("schedule");
+        assertThat(model.requests().getFirst().agentKey()).isEqualTo("schedule");
+        assertThat(routes.asked).as("고쳐 말하기는 판정 전에 코드가 가른다").doesNotContain("아니 미용실은 4시로");
+    }
+
+    @Test
+    @DisplayName("Omni 밖 일은 모델 없이 그 화면을 알려 주는 한 줄로 답한다")
+    void workOutsideOmniIsAnsweredWithItsLineWithoutAModel() {
+        Map<String, String> said = Map.of(
+                "러닝클럽 모임장 민수한테 넘겨 줘", "GROUP_ADMIN",
+                "12월 근무표 짜 줘", "ROSTER",
+                "치과 일정 민지한테 공유해 줘", "SHARE",
+                "우유 사기 메모해 줘", "MEMO",
+                "알림 꺼 줘", "SETTINGS");
+        said.forEach(routes::sure);
+
+        said.forEach((text, choice) -> turn(text));
+
+        assertThat(model.requests()).as("에이전트 모델을 부르지 않았다").isEmpty();
+        String conversation =
+                send(me, HttpMethod.GET, "/v1/ai-conversation", null).getBody();
+        assertThat(conversation)
+                .contains(
+                        "모임 관리는 Omni가 하지 않아요. ‘함께’ 탭의 모임 화면에서 할 수 있어요.",
+                        "근무표는 Omni가 하지 않아요. 모임 화면의 ‘근무표’에서 할 수 있어요.",
+                        "일정 공유는 Omni가 하지 않아요. 일정의 ‘공유’ 메뉴에서 할 수 있어요.",
+                        "메모장은 Omni가 다루지 않아요. 입력창의 ‘메모장’에서 쓸 수 있어요.",
+                        "설정은 Omni가 바꾸지 않아요. ‘설정’ 탭에서 바꿀 수 있어요.");
     }
 
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
-
-    private List<String> editTeamNames() {
-        List<String> names = new ArrayList<>();
-        for (JsonNode card : read(send(me, HttpMethod.GET, "/v1/ai-actions", null))) {
-            if (card.path("kind").asText().equals("edit_team")) {
-                names.add(card.path("details").path("name").asText());
-            }
-        }
-        return names;
-    }
-
-    private JsonNode session() {
-        for (UUID conversation : jdbc.queryForList(
-                "SELECT id FROM ai_conversations WHERE user_id = ? ORDER BY last_message_at DESC", UUID.class, me)) {
-            var found = conversationDrafts.find(conversation, "roster-session");
-            if (found.isPresent()) {
-                return found.get();
-            }
-        }
-        return null;
-    }
 
     private String team(String name) {
         return read(post(me, "/v1/teams", "{\"name\":" + quote(name) + ",\"color\":\"#FF8A00\"}"))
                 .at("/team/id")
                 .asText();
-    }
-
-    private void rule(String team, String name) {
-        String body =
-                """
-                {"name": "%s", "rules": {
-                  "positions": [{"id": "barista", "name": "바리스타", "shortName": "바"}],
-                  "shifts": [
-                    {"id": "open", "name": "오픈", "code": "D", "start": "07:00", "end": "15:00", "breakMinutes": 60}],
-                  "demand": [{"shiftId": "open", "positionId": "barista", "weekday": 1, "weekend": 1}],
-                  "swap": {"enabled": true, "ownerApproval": true, "lockHours": 24}}}
-                """
-                        .formatted(name);
-        idOf(post(me, "/v1/teams/" + team + "/roster-templates", body));
     }
 
     private void turn(String said) {

@@ -240,27 +240,6 @@ public class EnqueueInterpretation {
     }
 
     /**
-     * 이미 있는 일정 하나를 분석해 달라는 요청. 보내기와 같은 자리를 지난다 — 한도를 세고, 다 썼으면 붙잡아 둔다.
-     *
-     * <p><b>같은 일정을 이미 분석하고 있으면</b>(대기·실행 중) 한도를 깎지 않고 {@link AnalysisInProgressException}이다.
-     * 판정은 한도를 세는 잠금 안에서 한다({@link InterpretationJobRepository#saveIfWithinQuota}).
-     *
-     * <p>이 사람이 그 일정을 고칠 수 있는지와 메모를 몇 자까지 읽을지는 <b>부르는 쪽이 이미 정했다.</b>
-     *
-     * @param notes 요청할 때 읽은 메모. 비어 있어도 된다
-     */
-    public InterpretationJob enqueueAnalysis(UUID userId, UUID scheduleId, String notes) {
-        InterpretationJob submitted = InterpretationJob.analysis(userId, scheduleId, notes, clock.instant());
-        Optional<InterpretationJob> charged = quota.saveIfRemaining(userId, submitted);
-        if (charged.isEmpty()) {
-            return jobs.save(submitted.held());
-        }
-        InterpretationJob job = charged.get();
-        afterCommit.run(() -> queue.enqueue(job.id()));
-        return job;
-    }
-
-    /**
      * 연동한 메신저 방에 올라온 글 — 방 묶음 하나 또는 밴드 글 하나. 이미 그 글·그 묶음으로 만든 잡이 있으면 빈 값이다 — 제공자의
      * 재전송도, 나눠 주다 죽은 묶음을 다시 나눠 주는 것도 같은 글을 두 번 해석하게 두지 않는다.
      *

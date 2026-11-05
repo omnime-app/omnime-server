@@ -37,9 +37,6 @@ public interface InterpretationJobRepository {
      *
      * <p>앱이 붙인 id의 말이 이미 있어 저장에 실패하면 {@link DuplicateInterpretationMessageException}이다 — 잠금 안에서
      * 먼저 보고 오므로({@link #lockQuota}) 정상 경로에서는 일어나지 않는다.
-     *
-     * <p><b>분석 잡은 같은 잠금 안에서 먼저 하나를 더 본다</b> — 같은 사람이 같은 일정을 이미 분석하고 있으면(대기·실행 중,
-     * 이 잡 자신은 빼고) 세기 전에 {@link AnalysisInProgressException}이다. 그래서 두 번 누른 쪽은 한도를 깎지 않는다.
      */
     Optional<InterpretationJob> saveIfWithinQuota(InterpretationJob job, int limit, Instant startsAt, Instant resetsAt);
 

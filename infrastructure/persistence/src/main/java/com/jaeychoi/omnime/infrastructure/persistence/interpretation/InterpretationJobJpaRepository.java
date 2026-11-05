@@ -452,22 +452,6 @@ interface InterpretationJobJpaRepository extends JpaRepository<InterpretationJob
     List<UUID> findUserIdsWithIdleWaiting(
             @Param("inAppSources") Collection<String> inAppSources, @Param("limit") int limit);
 
-    /** 이 사람이 이 일정을 분석하는 잡이 대기·실행 중인지. {@code jobId}(보관함에서 푸는 잡 자신)는 빼고 본다. */
-    @Query(
-            value =
-                    """
-                    SELECT EXISTS (
-                        SELECT 1 FROM interpretation_jobs
-                         WHERE user_id = :userId
-                           AND purpose = 'ANALYZE'
-                           AND target_schedule_id = :scheduleId
-                           AND status IN ('PENDING', 'RUNNING')
-                           AND id <> :jobId)
-                    """,
-            nativeQuery = true)
-    boolean existsActiveAnalysis(
-            @Param("userId") UUID userId, @Param("scheduleId") UUID scheduleId, @Param("jobId") UUID jobId);
-
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(:namespace, :key)) locked", nativeQuery = true)
     Integer lockQuota(@Param("namespace") int namespace, @Param("key") int key);
 }

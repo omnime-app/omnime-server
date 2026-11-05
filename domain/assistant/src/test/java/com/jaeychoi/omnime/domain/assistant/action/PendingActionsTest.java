@@ -135,6 +135,35 @@ class PendingActionsTest {
         assertThat(executedAs).containsExactly(me);
     }
 
+    /**
+     * 실행기가 없는 종류의 카드(Omni가 더는 하지 않는 일, 2026-11-06)는 없는 카드와 같다 — 배포 전에 남은 카드를 눌러도 아무것도 실행되지 않고 상태도
+     * 그대로다.
+     */
+    @Test
+    void aCardWhoseKindHasNoHandlerAnymoreCannotBeConfirmedDeclinedOrClosed() {
+        UUID me = UUID.randomUUID();
+        PendingAction left = new PendingAction(
+                UUID.randomUUID(),
+                me,
+                UUID.randomUUID(),
+                Optional.empty(),
+                "edit_team",
+                json.createObjectNode().put("team", "t-1"),
+                "모임 이름을 바꿔요",
+                PendingAction.Status.PENDING,
+                NOW,
+                Optional.empty(),
+                Optional.empty());
+        store.save(left);
+
+        assertThatThrownBy(() -> actions().confirm(me, left.id(), json.createObjectNode()))
+                .isInstanceOf(PendingActionNotFoundException.class);
+        assertThatThrownBy(() -> actions().decline(me, left.id())).isInstanceOf(PendingActionNotFoundException.class);
+        assertThatThrownBy(() -> actions().doneInApp(me, left.id())).isInstanceOf(PendingActionNotFoundException.class);
+        assertThat(store.find(me, left.id()).orElseThrow().status()).isEqualTo(PendingAction.Status.PENDING);
+        assertThat(executedAs).isEmpty();
+    }
+
     @Test
     void aDeclinedActionNeverRuns() {
         UUID me = UUID.randomUUID();

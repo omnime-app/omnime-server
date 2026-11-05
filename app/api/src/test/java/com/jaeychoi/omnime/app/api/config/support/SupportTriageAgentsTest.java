@@ -68,7 +68,6 @@ class SupportTriageAgentsTest {
                 AssistantAgents.GUIDE_READ_ONLY,
                 AssistantAgents.SCHEDULE,
                 AssistantAgents.TEAM,
-                AssistantAgents.ANALYZE,
                 AssistantAgents.MESSENGER)) {
             appTools.addAll(definition.toolNames());
         }

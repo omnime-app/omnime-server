@@ -29,7 +29,7 @@ class ContinuationPreviousGoneTest {
 
     private final InMemoryInterpretationJobs jobs = new InMemoryInterpretationJobs();
     private final AgentInterpretationTurns turns =
-            new AgentInterpretationTurns(null, null, userId -> ZoneId.of("Asia/Seoul"), null, null, null, null, jobs);
+            new AgentInterpretationTurns(null, null, userId -> ZoneId.of("Asia/Seoul"), null, null, null, jobs);
     private final UUID alice = UUID.randomUUID();
 
     @Test

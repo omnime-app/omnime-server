@@ -110,7 +110,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationInputRequiredE
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.NoEarlierPromptVersionException;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersionNotReadableException;
-import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationContinuationException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotFoundException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryableException;
@@ -684,13 +683,6 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> handleInterpretationJobNotFound(
             InterpretationJobNotFoundException e, HttpServletRequest request) {
         return respond(HttpStatus.NOT_FOUND, e, request);
-    }
-
-    /** 이미 성공했거나 아직 끝나지 않았거나, 사용자가 직접 보낸 요청이 아니다. */
-    /** 같은 일정을 이미 분석하고 있다. 한도를 깎지 않았다 — 앱은 "이미 분석하고 있어요"를 띄우고 결과를 기다린다. */
-    @ExceptionHandler(AnalysisInProgressException.class)
-    ResponseEntity<ErrorResponse> handleAnalysisInProgress(AnalysisInProgressException e, HttpServletRequest request) {
-        return respond(HttpStatus.CONFLICT, e, "이 일정을 이미 분석하고 있어요.", request, "ANALYSIS_IN_PROGRESS");
     }
 
     /**

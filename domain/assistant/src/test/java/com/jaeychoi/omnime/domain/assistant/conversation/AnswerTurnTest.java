@@ -197,11 +197,11 @@ class AnswerTurnTest {
         assertThat(appendedBy).containsExactly("schedule");
     }
 
-    /** 분석·메신저는 실행마다 따로다 — 같은 날의 앞 분석(다른 일정)이나 다른 방의 묶음이 실리지 않는다. */
+    /** 메신저는 실행마다 따로다 — 다른 방의 묶음이 실리지 않는다. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(
             value = AgentChannel.class,
-            names = {"ANALYSIS", "MESSENGER"})
+            names = {"MESSENGER"})
     void runsOutsideTheAppConversationCarryNoEarlierLines(AgentChannel channel) {
         model.then(AgentModelReply.answer("제안할 만한 게 없어요."));
 
