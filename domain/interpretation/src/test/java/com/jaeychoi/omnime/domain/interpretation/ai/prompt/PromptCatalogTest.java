@@ -101,9 +101,9 @@ class PromptCatalogTest {
         PromptCatalog bundled = PromptCatalog.bundled();
 
         assertThat(bundled.version("route-relevant")).isEqualTo("route-relevant-2026-10-16");
-        assertThat(bundled.version("agent-guide")).isEqualTo("agent-guide-2026-11-06");
+        assertThat(bundled.version("agent-guide")).isEqualTo("agent-guide-2026-11-06b");
         assertThat(bundled.version("agent-continues")).isEqualTo("agent-continues-2026-11-02");
-        assertThat(bundled.version("agent-route")).isEqualTo("agent-route-2026-11-06");
+        assertThat(bundled.version("agent-route")).isEqualTo("agent-route-2026-11-06b");
         assertThatThrownBy(() -> bundled.text("router")).hasMessageContaining("unknown prompt: router");
         for (String removed : java.util.List.of("analyze", "agent-analyze", "agent-roster")) {
             assertThatThrownBy(() -> bundled.text(removed)).hasMessageContaining("unknown prompt: " + removed);
