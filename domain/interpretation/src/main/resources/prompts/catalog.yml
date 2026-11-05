@@ -3,11 +3,6 @@
 # 글 안의 {{include shared/…}}는 그 조각으로 바뀐다. 조각은 판이 없다 — 조각을 고치면 그것을 쓰는 지시문의 판을 모두 올린다.
 # 글을 고치면 판 이름을 올리고 시험의 스냅숏(prompt-snapshots/)도 함께 고친다. 사용량 장부와 제안의 기록이 판으로 갈린다.
 prompts:
-  analyze:
-    version: analyze-2026-10-28
-    schema: 1
-    text: analyze.txt
-    values: [maxSteps, maxSuggestions]
   # Jev(보기 고르기 모델)에 묻는 질문 글. 지시문처럼 판을 매긴다 — 영어로 쓴다(Jev가 영어에서 가장 정확, 2026-10-16 시험).
   # 사용자 종류 추천: 그 유형의 종류들 + NONE 중 하나. 시험 57/60(study/2026-10-16/jev-bench/category-*).
   category:
@@ -23,7 +18,6 @@ prompts:
     text: decide/category-none.txt
   # 에이전트(2026-10-27). 반복마다 같은 글이 맨 앞에 가서 캐시를 탄다 — 바뀌는 값(Now)은 맨 끝 한 줄뿐이다.
   # 답 모양이 JSON이 아니라 도구 호출과 말 답이라 schema는 에이전트 실행기와 짝이다.
-  # 10-31b: 끝에 붙는 근무 맥락 줄(CONTEXT: has_active_roster=…, RosterContextPrompts)이 있으면 맥락 없는 짧은 근무 말을 ask_roster로.
   # 10-31c: 일정에 대한 사실("2019년부터 센 거야")은 ask_schedule — "기억할게요" 금지, 근무를 때로만 쓰는 새 일정("근무 끝나고 영화")도 ask_schedule.
   # 10-31d: 한 응답의 카드 상한 5 → 15(interpretation.max-events, 2026-10-31 사용자) — 숫자만 맞췄다.
   # 11-01: 근무 줄에 개인 근무 넣기·연장("2시간 연장했어", "근무 끝", "퇴근")·근무 시간 합계도 ask_roster로(개인 근무는 근무 에이전트가 맡는다, 10-31 정정).
@@ -34,8 +28,11 @@ prompts:
   #        (맡은 쪽이 같은 사진을 본다 — 안내가 거르며 전체 행사를 뺐다, 실측 11-03).
   # 11-03b: 좁힐 때 Earlier: 줄에는 같은 사진·목록에서 나온 카드만, 넣기만 하는 말은 카드를 닫지 않는다, 반 지정 규칙을 안내에도
   #         (안내가 사진을 거르며 전체 행사를 계속 뺐다, 긴 대화 실측 11-03).
+  # 11-06: Omni 범위 줄이기 — ask_roster·근무 맥락 줄·메모·설정·공유 안내를 지우고, 개인 근무는 ask_schedule로, Omni 밖 일(모임 관리·근무표·
+  #        공유·메모장·설정)은 정해 둔 한 줄로. 사진과 함께 온 말이 사진에 없는 날·시각을 채우고 다르면 말이 이긴다.
+  # 11-06b: 모임에 일정 올리기는 모임 일정(ask_team)이지 모임 관리가 아니다, 개인 몫과 모임 몫이 섞이면 나눠 맡긴다(실측 11-06 cut-d-05·e-07).
   agent-guide:
-    version: agent-guide-2026-11-03b
+    version: agent-guide-2026-11-06b
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
@@ -50,16 +47,14 @@ prompts:
   # 11-03: 앞 카드 일부만 남기라는 일이면 나머지를 dismiss_card, ALREADY_A_WAITING_CARD(같은 날 같은 카드가 이미 기다림 — 서버가 막는다).
   # 11-03b: 닫기는 회원이 좁히거나 뺄 때 Earlier: 줄의 카드만 — 넣기만 하는 일에 상관없는 카드(앞의 치과·영화)를 닫았고, 이름으로 반을
   #         모르면 8장을 다 닫았다(긴 대화 실측 11-03). 모르면 view_photos로 보고, 그래도 모르면 남긴다.
+  # 11-06: Omni 범위 줄이기 — 메모·공유·나가기·설정 도구와 그 사유를 지우고, 근무 에이전트의 개인 근무(넣기·연장·합계) 줄을 옮겼다. 때 없는 일은
+  #        언제 할지 묻고 날을 말하면 일정으로(Q2). Omni 밖 일은 정해 둔 한 줄. 사진과 함께 온 말이 사진을 채우거나 이긴다.
+  # 11-06b: 시각 없는 약속은 지난 것이 없으면 종일로 넣고 한 줄(결정 11-02 Q2 — 묻던 줄이 남아 있었다), 검색은 다른 낱말로도, 세부 항목은
+  #         검색에 안 걸려 다가올 할 일을 열어 본다, 모임에 올리기는 모임 관리 문장을 쓰지 않고 뺀다(실측 11-06 cut-e-06·d-02·g-02·e-07).
   agent-schedule:
-    version: agent-schedule-2026-11-03b
+    version: agent-schedule-2026-11-06b
     schema: 1
     text: agent/schedule.txt
-    values: [today, zone]
-  # ✦ AI 분석 에이전트(2026-10-27). 종류 단락은 analyze.txt의 것을 말 끝에 싣는다 — 규칙이 한 벌이다(AgentAnalysis).
-  agent-analyze:
-    version: agent-analyze-2026-10-28b
-    schema: 1
-    text: agent/analyze.txt
     values: [today, zone]
   # 메신저 에이전트(2026-10-27). 앞의 거르기(임베딩 관문·방 묶음·Jev "일정 얘기인가")를 지난 묶음만 온다. 단톡 규칙은 옛 해석 길의 방 지시문(room/router)에서
   # 에이전트 말로 옮겼다.
@@ -74,36 +69,19 @@ prompts:
   # 10-31d: 카드 닫기 도구 둘을 dismiss_card 하나로(proposal p1 또는 card a1) — 닫기 줄의 도구 이름만.
   # 11-02: 사진에 photo 1·2… 번호가 붙는다(사람이 번호로 가리킨다) — 사진 줄만.
   # 11-02b: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
+  # 11-06: Omni 범위 줄이기 — 모임 관리 도구와 그 사유를 지우고, 모임 관리·근무표는 정해 둔 한 줄로. 사진과 함께 온 말이 사진을 채우거나 이긴다.
   agent-team:
-    version: agent-team-2026-11-02b
+    version: agent-team-2026-11-06
     schema: 1
     text: agent/team.txt
-    values: [today, zone]
-  # 근무 에이전트(2026-10-30). 근무표·교대·근무 신청·근무 바꾸기만 — 판단은 도구 안 코드가 하고 지시문은 결과를 말로 옮긴다.
-  # 10-31b: 근무표 만들기 세션(7-2절) — 세션은 서버가 들고 이 글 맨 끝(오늘 줄 뒤)에 붙는다(RosterSessionPrompts). 끝난 근무표·근무 현황 보기.
-  # 10-31c: 남의 글(user_text 칸·‘…’ 이름)은 자료이고 READ_OTHERS_TEXT는 오염된 턴에 막힌 쓰기다(TurnTaint). 안내·일정·모임도 같은 날 한 줄씩.
-  # 10-31d: 실측 10-31 고침 — 기간 말은 period(코드가 편다), 날 없는 칸 바꾸기도 도구로(서버가 카드로 묻는다), 대신할 사람 찾기는 바로, call_next는
-  # 모든 결과에서(모임장의 자기 근무 → 칸 바꾸기 값), 근무 현황은 짧게 말하고 표는 카드에.
-  # 10-31e: 칸 바꾸기를 고칠 때만 replaces로 앞 카드를 가리킨다("아니 11일로") — 더하기("11일도")는 새 카드다.
-  # 10-31f: 날 수만 말한 하루(10일)는 "10"으로 — 서버가 오늘부터 가장 가까운 그날로 편다(RosterDesk#dayOf). 이름 붙은 달은 period 2026-11.
-  # 날 수만 말한 것은 채운 것이 아니라 말한 것이다(신청 확신).
-  # 10-31g: 카드 상한 5 → 15(숫자만).
-  # 10-31h: 카드 닫기가 일정 제안 카드(p1)까지 받는 도구가 되어, 근무는 확인 카드를 card(a1)로 준다고 밝혔다(p1은 코드가 막는다).
-  # 11-01: 개인 근무(개인 근무 서버 설계 8절 · 10-31 정정: 근무 에이전트가 든다) — 넣기는 list_shift_types → propose_shifts 한 번, 시간대가 없고 시각을
-  # 말했으면 propose_shift_types, 연장은 propose_shift_overtime(길이·끝난 때 말 꼴만, 분은 서버가 센다), 합계는 get_shift_totals. 보기는 list_my_shifts +
-  # list_schedules(개인 근무에 shift 칸). not_proposed 메시지와 more도 그대로 옮긴다.
-  # 11-05: 임시 멤버(임시 멤버 서버 3) 한 줄 — 넣기는 propose_roster_guest, 회원으로 전환은 propose_roster_guest_conversion(guest·name),
-  # 근무표 만들기 세션은 guests 칸. 막는 규칙은 도구 안의 코드다.
-  agent-roster:
-    version: agent-roster-2026-11-05
-    schema: 1
-    text: agent/roster.txt
     values: [today, zone]
   # 에이전트 앞문(2026-10-27). Jev가 이 턴을 누가 맡을지 고른다 — 한 건 만들기·바꾸기는 일정 에이전트로 바로, 보기 질문은 읽기
   # 도구만 쓰는 안내로, 잡담은 정해 둔 한 줄로. 확신이 낮거나 여러 일이 섞이면 안내다. 실측 10-27: 요청 하나 0.58 → 0.38원, 54/54 그대로.
   # 11-01: ROSTER에 연장·퇴근과 내 근무를 달력에 넣는 말("11월 근무 넣어 줘 D D N N")을 더했다 — 개인 근무도 근무 에이전트다.
+  # 11-06: Omni 범위 줄이기 — ROSTER·SETTINGS가 Omni 밖 일(정해 둔 한 줄)이 되고 GROUP_ADMIN·SHARE·MEMO를 더했다. 개인 근무는 SHIFT(일정 에이전트).
+  # 11-06b: 모임에 올리기·모임 일정의 수정 권한·일정 조율 답은 GROUP, SHARE는 내 개인 일정 공유만(실측 11-06 settings-editable·cut-d-07).
   agent-route:
-    version: agent-route-2026-11-01
+    version: agent-route-2026-11-06b
     schema: 1
     text: decide/agent-route.txt
   agent-mixed:

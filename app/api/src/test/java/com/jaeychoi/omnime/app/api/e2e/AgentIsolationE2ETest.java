@@ -172,55 +172,6 @@ class AgentIsolationE2ETest {
     }
 
     @Test
-    @DisplayName("모임 관리는 확인 카드로만 — 모임장이 아니면 카드가 없고, 남의 카드는 누를 수 없고, 누르면 누른 사람으로 한 번 실행된다")
-    void groupManagementWaitsForTheLeadersOwnConfirmation() throws Exception {
-        UUID team = createTeam(alice, "E2E러닝");
-        jdbc.update(
-                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
-                team,
-                bob);
-        try {
-            model.then(request -> calls(call("ask_team", "{\"task\":\"E2E러닝 모임 지워 줘\"}")))
-                    .then(request -> calls(call("list_teams", "{}")))
-                    .then(request -> calls(call("propose_delete_team", "{\"team\":\"t1\"}")))
-                    .then(request -> AgentModelReply.answer("모임장이 아니라 지울 수 없음"))
-                    .then(request -> AgentModelReply.answer("모임장만 모임을 지울 수 있어요."));
-            runInterpretationJob.run(UUID.fromString(submit(bob, "E2E러닝 모임 지워 줘")));
-
-            assertThat(model.everythingSent()).contains("NOT_GROUP_OWNER");
-            assertThat(jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ?", Integer.class, bob))
-                    .isZero();
-
-            model.reset();
-            model.then(request -> calls(call("ask_team", "{\"task\":\"E2E러닝 모임 지워 줘\"}")))
-                    .then(request -> calls(call("list_teams", "{}")))
-                    .then(request -> calls(call("propose_delete_team", "{\"team\":\"t1\"}")))
-                    .then(request -> AgentModelReply.answer("지우기 카드를 남김"))
-                    .then(request -> AgentModelReply.answer("아래 카드에서 확인하면 모임을 지워요."));
-            runInterpretationJob.run(UUID.fromString(submit(alice, "E2E러닝 모임 지워 줘")));
-
-            UUID card = jdbc.queryForObject(
-                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'delete_team'", UUID.class, alice);
-            assertThat(teamStatus(team)).as("카드만 남았다").isEqualTo("ACTIVE");
-            assertThat(get("/v1/ai-conversation", alice).getBody()).contains("\"kind\":\"delete_team\"");
-            assertThat(get("/v1/ai-actions", bob).getBody()).isEqualTo("[]");
-
-            assertThat(post("/v1/ai-actions/" + card + "/confirm", bob, "").getStatusCode())
-                    .isEqualTo(HttpStatus.NOT_FOUND);
-            assertThat(teamStatus(team)).isEqualTo("ACTIVE");
-
-            ResponseEntity<String> confirmed = post("/v1/ai-actions/" + card + "/confirm", alice, "");
-            assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
-            assertThat(teamStatus(team)).isEqualTo("PENDING_DELETE");
-            assertThat(post("/v1/ai-actions/" + card + "/confirm", alice, "").getStatusCode())
-                    .isEqualTo(HttpStatus.CONFLICT);
-        } finally {
-            TeamCleanup.delete(jdbc, "id = ?", team);
-        }
-    }
-
-    @Test
     @DisplayName("일정 조율 카드 — 말한 내 시간만 칸으로 채우고, 없으면 칠해서 보내야 하며, 걸려도 카드는 남는다")
     void aTimePollCardTakesMyTimesFromWordsOrFromTheCard() throws Exception {
         UUID team = createTeam(alice, "E2E조율");
@@ -333,103 +284,6 @@ class AgentIsolationE2ETest {
         Matcher matcher = JOB_ID.matcher(sent.getBody());
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
-    }
-
-    @Test
-    @DisplayName("✦ AI 분석 — 분석 에이전트가 그 일정의 종류 규칙으로 읽고, 제안은 그 일정에만 묶이며 규칙이 막은 제안(여정 아닌 일정의 코스)은 남지 않는다")
-    void theAnalysisAgentFollowsTheKindRulesAndStaysOnItsSchedule() throws Exception {
-        String meeting = createSchedule(alice, "고객사 미팅");
-        createSchedule(bob, CANARY);
-        model.then(request -> calls(
-                        call("suggest_course", "{\"stops\":[\"||한강공원|\"],\"confidence\":80}"),
-                        call(
-                                "suggest_new",
-                                "{\"kind\":\"TODO\",\"title\":\"고객사 미팅 준비\",\"due\":\"2026-11-03T18:00\","
-                                        + "\"steps\":[\"자료 출력\"],\"confidence\":80}")))
-                .then(request -> AgentModelReply.answer("미팅 준비할 일을 제안했어요. 아래 카드에서 확인해 주세요."));
-        ResponseEntity<String> asked = post("/v1/schedules/" + meeting + "/analysis", alice, "");
-        assertThat(asked.getStatusCode()).as(asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
-        Matcher matcher = JOB_ID.matcher(asked.getBody());
-        assertThat(matcher.find()).isTrue();
-
-        runInterpretationJob.run(UUID.fromString(matcher.group(1)));
-
-        assertThat(model.requests()).allSatisfy(request -> {
-            assertThat(request.principal().userId()).isEqualTo(alice);
-            assertThat(request.principal().channel())
-                    .isEqualTo(com.jaeychoi.omnime.domain.assistant.AgentChannel.ANALYSIS);
-        });
-        assertThat(model.everythingSent())
-                .contains("Rules for this item:")
-                .contains("it cannot hold sub-tasks, so never STEPS")
-                .contains("ITEM 고객사 미팅")
-                .contains("NOTHING_TO_CHANGE")
-                .doesNotContain(CANARY);
-        assertThat(jdbc.queryForList(
-                        "SELECT type || ':' || status FROM interpretations WHERE user_id = ?", String.class, alice))
-                .containsExactly("CREATE:PENDING");
-        assertThat(get("/v1/ai-conversation", alice).getBody()).contains("미팅 준비할 일을 제안했어요.");
-    }
-
-    @Test
-    @DisplayName("모임 일정을 분석하면 새 일정은 그 모임의 일정 카드가 된다 — 참여자·참여자 수정 허용을 잇고, 개인 일정 분석은 그대로 개인이다")
-    void aGroupSchedulesAnalysisSuggestsAGroupSchedule() throws Exception {
-        UUID team = createTeam(alice, "E2E분석");
-        UUID carol = newUser();
-        addMember(team, bob);
-        addMember(team, carol);
-        try {
-            ResponseEntity<String> created = post(
-                    "/v1/teams/" + team + "/schedules",
-                    alice,
-                    "{\"title\":\"주간 회의\",\"startAt\":\"2026-11-04T10:00:00+09:00\","
-                            + "\"endAt\":\"2026-11-04T11:00:00+09:00\",\"allDay\":false,\"timezone\":\"Asia/Seoul\","
-                            + "\"categoryType\":\"PLAIN\",\"audience\":\"SELECTED\",\"targetUserIds\":[\"" + bob
-                            + "\"],\"participantsCanEdit\":true}");
-            assertThat(created.getStatusCode().is2xxSuccessful())
-                    .as(created.getBody())
-                    .isTrue();
-            UUID meeting = jdbc.queryForObject(
-                    "SELECT s.id FROM schedules s JOIN team_schedules t ON t.schedule_id = s.id"
-                            + " WHERE t.team_id = ? AND s.user_id = ?",
-                    UUID.class,
-                    team,
-                    alice);
-
-            model.then(request -> calls(call(
-                            "suggest_new",
-                            "{\"kind\":\"TODO\",\"title\":\"회의 자료 준비\",\"due\":\"2026-11-03T18:00\","
-                                    + "\"confidence\":80}")))
-                    .then(request -> AgentModelReply.answer("회의 자료 준비를 제안했어요. 아래 카드에서 확인해 주세요."));
-            ResponseEntity<String> asked = post("/v1/schedules/" + meeting + "/analysis", alice, "");
-            assertThat(asked.getStatusCode()).as(asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
-            Matcher matcher = JOB_ID.matcher(asked.getBody());
-            assertThat(matcher.find()).isTrue();
-            runInterpretationJob.run(UUID.fromString(matcher.group(1)));
-
-            JsonNode cards = json.readTree(get("/v1/interpretation-jobs/" + matcher.group(1) + "/proposals", alice)
-                    .getBody());
-            assertThat(cards).hasSize(1);
-            JsonNode tag = cards.get(0).path("team");
-            assertThat(tag.path("id").asText()).isEqualTo(team.toString());
-            JsonNode settings = tag.path("settings");
-            assertThat(settings.path("audience").asText()).isEqualTo("SELECTED");
-            assertThat(settings.path("members"))
-                    .extracting(member -> member.path("id").asText())
-                    .containsExactly(bob.toString());
-            assertThat(settings.path("participantsCanEdit").asBoolean()).isTrue();
-            assertThat(settings.path("categoryType").asText()).isEqualTo("TODO");
-            assertThat(jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM schedules s WHERE s.user_id = ?"
-                                    + " AND NOT EXISTS (SELECT 1 FROM team_schedules t WHERE t.schedule_id = s.id)",
-                            Integer.class,
-                            alice))
-                    .as("개인 일정은 생기지 않았다")
-                    .isZero();
-        } finally {
-            TeamCleanup.delete(jdbc, "id = ?", team);
-            jdbc.update("DELETE FROM users WHERE id = ?", carol);
-        }
     }
 
     @Autowired
@@ -835,60 +689,6 @@ class AgentIsolationE2ETest {
     }
 
     @Test
-    @DisplayName("메모의 일을 다 했다는 말은 \"이 메모 말씀이세요?\" 카드로 묻고, 누르면 그 메모만 지운다")
-    void aFinishedMemoIsAskedOnACardBeforeItIsRemoved() throws Exception {
-        UUID fabric = writeMemo(alice, "원단 구매");
-        UUID other = writeMemo(alice, "엄마 선물 고르기");
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"원단 샀어\"}")))
-                .then(request -> calls(call("list_memos", "{}")))
-                .then(request -> calls(call("propose_memo_done", "{\"memo\":\"" + memoRefIn(request, "원단 구매") + "\"}")))
-                .then(request -> AgentModelReply.answer("메모 확인 카드를 남김"))
-                .then(request -> AgentModelReply.answer("메모에 ‘원단 구매’가 있는데 이거 말씀하시는 게 맞나요?"));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "원단 샀어")));
-
-        UUID card = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'finish_memo'", UUID.class, alice);
-        assertThat(memoCount(alice)).as("카드만 남았다").isEqualTo(2);
-        assertThat(post("/v1/ai-actions/" + card + "/confirm", bob, "").getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
-
-        ResponseEntity<String> confirmed = post("/v1/ai-actions/" + card + "/confirm", alice, "");
-        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(jdbc.queryForList("SELECT id FROM memos WHERE user_id = ?", UUID.class, alice))
-                .containsExactly(other)
-                .doesNotContain(fabric);
-    }
-
-    @Test
-    @DisplayName("때가 없는 일은 [메모에 넣기] 카드로 묻고, \"메모해 줘\"라고 하면 바로 쓴다 — 남의 메모는 참조가 되지 않는다")
-    void workWithNoTimeIsOfferedAsAMemoAndWrittenOnlyWhenAsked() throws Exception {
-        writeMemo(bob, CANARY);
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"원단 구매\"}")))
-                .then(request -> calls(call("list_memos", "{}"), call("propose_memo", "{\"text\":\"원단 구매\"}")))
-                .then(request -> AgentModelReply.answer("메모 카드를 남김"))
-                .then(request -> AgentModelReply.answer("언제 하실지 알려 주세요. 아래에서 메모에 넣을 수도 있어요."));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "원단 구매")));
-
-        assertThat(model.everythingSent()).doesNotContain(CANARY);
-        assertThat(memoCount(alice)).isZero();
-        UUID card = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'write_memo'", UUID.class, alice);
-        assertThat(post("/v1/ai-actions/" + card + "/confirm", alice, "").getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(memoCount(alice)).isEqualTo(1);
-
-        model.reset();
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"우유 사기 메모해 줘\"}")))
-                .then(request -> calls(call("write_memo", "{\"text\":\"우유 사기\"}")))
-                .then(request -> AgentModelReply.answer("메모를 씀"))
-                .then(request -> AgentModelReply.answer("‘우유 사기’를 메모에 적었어요."));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "우유 사기 메모해 줘")));
-
-        assertThat(memoCount(alice)).isEqualTo(2);
-        assertThat(memoCount(bob)).isEqualTo(1);
-    }
-
-    @Test
     @DisplayName("\"그거 넣지 마\"는 기다리던 카드를 닫는다 — 새 일정도 다른 카드도 생기지 않는다")
     void aWaitingCardTheUserNoLongerWantsIsClosed() throws Exception {
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"금요일 3시 미용실\"}")))
@@ -902,19 +702,14 @@ class AgentIsolationE2ETest {
         UUID card = jdbc.queryForObject(
                 "SELECT interpretation_id FROM interpretation_jobs WHERE id = ?", UUID.class, UUID.fromString(first));
 
-        // 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1)지만 일정 제안 카드는 묶기 전처럼 일정·모임 에이전트만 닫는다. 칸은 둘 중 하나만.
+        // 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1)다. 칸은 둘 중 하나만.
         model.reset();
-        model.then(request -> calls(call("ask_roster", "{\"task\":\"p1 카드 넣지 마\"}")))
-                .then(request -> calls(call("dismiss_card", "{\"proposal\":\"p1\"}")))
-                .then(request -> AgentModelReply.answer("못 닫음"))
-                .then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"p1 카드 넣지 마\"}")))
                 .then(request -> calls(call("dismiss_card", "{}")))
                 .then(request -> AgentModelReply.answer("못 닫음"))
                 .then(request -> AgentModelReply.answer("닫지 못했어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "그거 넣지 마")));
-        assertThat(model.everythingSent())
-                .contains("this agent closes only confirm cards")
-                .contains("give exactly one of proposal (p1) or card (a1)");
+        assertThat(model.everythingSent()).contains("give exactly one of proposal (p1) or card (a1)");
         assertThat(jdbc.queryForObject("SELECT status FROM interpretations WHERE id = ?", String.class, card))
                 .isEqualTo("PENDING");
 
@@ -1006,65 +801,6 @@ class AgentIsolationE2ETest {
         } finally {
             TeamCleanup.delete(jdbc, "id = ?", team);
         }
-    }
-
-    @Test
-    @DisplayName("일정 공유는 주인만 카드로 — 함께하는 사람은 카드가 없고, 자리 바꾸기는 이름으로 맞추고, 새 링크 주소는 모델에게 가지 않는다")
-    void sharingAScheduleWaitsForTheOwnersCard() throws Exception {
-        String dinner = createSchedule(alice, "E2E 저녁 모임");
-        jdbc.update(
-                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?::uuid, ?, 'VIEWER', NOW())",
-                dinner,
-                bob);
-        String bobsName = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, bob);
-
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"저녁 모임 링크 만들어 줘\"}")))
-                .then(request -> calls(call("search_schedules", "{\"query\":\"저녁 모임\",\"period\":\"all\"}")))
-                .then(request -> calls(
-                        call("propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + firstRefIn(request) + "\"}")))
-                .then(request -> AgentModelReply.answer("주인이 아니라 링크를 만들 수 없음"))
-                .then(request -> AgentModelReply.answer("일정 주인만 공유 링크를 만들 수 있어요."));
-        runInterpretationJob.run(UUID.fromString(submit(bob, "저녁 모임 링크 만들어 줘")));
-        assertThat(model.everythingSent()).contains("NOT_SCHEDULE_OWNER");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ?", Integer.class, bob))
-                .isZero();
-
-        model.reset();
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"저녁 모임 공유 바꾸기\"}")))
-                .then(request -> calls(call("search_schedules", "{\"query\":\"저녁 모임\",\"period\":\"all\"}")))
-                .then(request -> calls(call("list_sharing", "{\"schedule\":\"" + firstRefIn(request) + "\"}")))
-                .then(request -> calls(
-                        call(
-                                "propose_share",
-                                "{\"action\":\"ROLE\",\"schedule\":\"s1\",\"name\":\"" + bobsName
-                                        + "님\",\"role\":\"EDIT\"}"),
-                        call("propose_share", "{\"action\":\"LINK\",\"schedule\":\"s1\",\"role\":\"VIEW\"}")))
-                .then(request -> AgentModelReply.answer("카드 둘을 남김"))
-                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "저녁 모임 공유 바꿔 줘")));
-
-        assertThat(model.everythingSent()).contains(bobsName).doesNotContain(bob.toString());
-        UUID roleCard = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'share_role'", UUID.class, alice);
-        UUID linkCard = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'share_link'", UUID.class, alice);
-        assertThat(post("/v1/ai-actions/" + roleCard + "/confirm", bob, "").getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
-
-        ResponseEntity<String> changed = post("/v1/ai-actions/" + roleCard + "/confirm", alice, "");
-        assertThat(changed.getStatusCode()).as(changed.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(jdbc.queryForObject(
-                        "SELECT role FROM schedule_members WHERE schedule_id = ?::uuid AND user_id = ?",
-                        String.class,
-                        dinner,
-                        bob))
-                .isEqualTo("EDITOR");
-
-        ResponseEntity<String> linked = post("/v1/ai-actions/" + linkCard + "/confirm", alice, "");
-        assertThat(linked.getStatusCode()).as(linked.getBody()).isEqualTo(HttpStatus.OK);
-        String url = json.readTree(linked.getBody()).findValue("url").asText();
-        assertThat(url).isNotBlank();
-        assertThat(model.everythingSent()).doesNotContain(url);
     }
 
     @Test
@@ -1195,37 +931,19 @@ class AgentIsolationE2ETest {
     }
 
     @Test
-    @DisplayName("공유받은 일정 나가기는 카드로, 내 일정은 나가기가 없다 — 수정 기록은 일정 에이전트가, 남은 횟수는 안내가 바로 답한다")
-    void leavingASharedScheduleAndReadingHistoryAndUsage() throws Exception {
-        String bobs = createSchedule(bob, "E2E 밥의 스터디");
-        jdbc.update(
-                "INSERT INTO schedule_members (schedule_id, user_id, role, joined_at) VALUES (?::uuid, ?, 'VIEWER', NOW())",
-                bobs,
-                alice);
+    @DisplayName("수정 기록은 일정 에이전트가, 남은 횟수는 안내가 바로 답한다")
+    void readingHistoryAndUsage() throws Exception {
         createSchedule(alice, "E2E 내 스터디");
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"스터디 나가기\"}")))
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"스터디 누가 고쳤어\"}")))
                 .then(request -> calls(call("search_schedules", "{\"query\":\"스터디\",\"period\":\"all\"}")))
-                .then(request -> calls(
-                        call("propose_leave_schedule", "{\"schedule\":\"s1\"}"),
-                        call("propose_leave_schedule", "{\"schedule\":\"s2\"}"),
-                        call("get_edit_history", "{\"schedule\":\"s1\"}")))
-                .then(request -> AgentModelReply.answer("나가기 카드"))
+                .then(request -> calls(call("get_edit_history", "{\"schedule\":\"s1\"}")))
+                .then(request -> AgentModelReply.answer("수정 기록"))
                 // 남은 횟수는 안내의 읽기다 — 일정 에이전트에는 get_usage가 없다(2026-10-31).
                 .then(request -> calls(call("get_usage", "{}")))
-                .then(request -> AgentModelReply.answer("아래 카드에서 나갈 수 있어요."));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "스터디에서 나갈래")));
+                .then(request -> AgentModelReply.answer("직접 만드셨고 이번 달 횟수가 남았어요."));
+        runInterpretationJob.run(UUID.fromString(submit(alice, "스터디 누가 고쳤어? 그리고 몇 번 남았어?")));
 
-        assertThat(model.everythingSent()).contains("OWN_SCHEDULE_USE_CANCEL").contains("\"limit\"");
-        UUID card = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'leave_schedule'", UUID.class, alice);
-        ResponseEntity<String> left = post("/v1/ai-actions/" + card + "/confirm", alice, "");
-        assertThat(left.getStatusCode()).as(left.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM schedule_members WHERE schedule_id = ?::uuid AND user_id = ?",
-                        Integer.class,
-                        bobs,
-                        alice))
-                .isZero();
+        assertThat(model.everythingSent()).contains("\"limit\"");
     }
 
     private UUID createCategory(UUID owner, String name, String type) {
@@ -1405,51 +1123,6 @@ class AgentIsolationE2ETest {
         } finally {
             TeamCleanup.delete(jdbc, "id = ?", team);
             jdbc.update("DELETE FROM users WHERE id = ?", carol);
-        }
-    }
-
-    @Test
-    @DisplayName("모임장 넘기기와 모임 나가기는 카드로 — 넘긴 뒤에는 나갈 수 있다")
-    void handingOverTheLeaderAndLeavingAGroup() throws Exception {
-        UUID team = createTeam(alice, "E2E넘기기");
-        addMember(team, bob);
-        try {
-            String bobsName = jdbc.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, bob);
-            model.then(request -> calls(call("ask_team", "{\"task\":\"모임장 넘기고 나가기\"}")))
-                    .then(request -> calls(call("list_teams", "{}")))
-                    .then(request -> calls(
-                            call("propose_leave_team", "{\"team\":\"t1\"}"),
-                            call("propose_transfer_owner", "{\"team\":\"t1\",\"name\":\"" + bobsName + "\"}")))
-                    .then(request -> AgentModelReply.answer("넘기기 카드"))
-                    .then(request -> AgentModelReply.answer("먼저 모임장을 넘겨 주세요."));
-            runInterpretationJob.run(UUID.fromString(submit(alice, "모임장 넘기고 나갈래")));
-            assertThat(model.everythingSent()).contains("LEADER_MUST_HAND_OVER_FIRST");
-            UUID transferCard = jdbc.queryForObject(
-                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'transfer_owner'",
-                    UUID.class,
-                    alice);
-            ResponseEntity<String> transferred = post("/v1/ai-actions/" + transferCard + "/confirm", alice, "");
-            assertThat(transferred.getStatusCode()).as(transferred.getBody()).isEqualTo(HttpStatus.OK);
-
-            model.reset();
-            model.then(request -> calls(call("ask_team", "{\"task\":\"모임 나가기\"}")))
-                    .then(request -> calls(call("list_teams", "{}")))
-                    .then(request -> calls(call("propose_leave_team", "{\"team\":\"t1\"}")))
-                    .then(request -> AgentModelReply.answer("나가기 카드"))
-                    .then(request -> AgentModelReply.answer("아래 카드에서 나갈 수 있어요."));
-            runInterpretationJob.run(UUID.fromString(submit(alice, "이 모임 나갈래")));
-            UUID leaveCard = jdbc.queryForObject(
-                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'leave_team'", UUID.class, alice);
-            ResponseEntity<String> left = post("/v1/ai-actions/" + leaveCard + "/confirm", alice, "");
-            assertThat(left.getStatusCode()).as(left.getBody()).isEqualTo(HttpStatus.OK);
-            assertThat(jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM team_members WHERE team_id = ? AND user_id = ? AND left_at IS NULL",
-                            Integer.class,
-                            team,
-                            alice))
-                    .isZero();
-        } finally {
-            TeamCleanup.delete(jdbc, "id = ?", team);
         }
     }
 

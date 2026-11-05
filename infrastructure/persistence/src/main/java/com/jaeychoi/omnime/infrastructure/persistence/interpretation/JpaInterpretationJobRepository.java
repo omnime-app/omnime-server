@@ -21,7 +21,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jaeychoi.omnime.domain.interpretation.ai.InterpretationSource;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
-import com.jaeychoi.omnime.domain.interpretation.job.AnalysisInProgressException;
 import com.jaeychoi.omnime.domain.interpretation.job.DuplicateInterpretationMessageException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationContinuationException;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationFailureReason;
@@ -30,7 +29,6 @@ import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobNotRetryab
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobRepository;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobStatus;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationMessage;
-import com.jaeychoi.omnime.domain.interpretation.job.InterpretationPurpose;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomOrigin;
 import com.jaeychoi.omnime.domain.interpretation.job.RoomPost;
 
@@ -206,14 +204,6 @@ final class JpaInterpretationJobRepository implements InterpretationJobRepositor
             InterpretationJob job, int limit, Instant startsAt, Instant resetsAt) {
         return transactions.execute(status -> {
             jobs.lockQuota(QUOTA_LOCK_NAMESPACE, job.userId().hashCode());
-            // 같은 일정의 분석이 이미 돌고 있으면 세기 전에 끝낸다 — 두 번 누른 쪽이 한도를 깎지 않게. 같은 사람의 요청은
-            // 이 잠금이 줄 세우므로 먼저 보는 검사가 여기서는 경합 없이 맞다(부분 유니크 인덱스를 쓰지 않은 까닭은
-            // 보관함에서 푸는 잡이 그 인덱스에 걸려 풀리지 않게 되기 때문이다).
-            if (job.purpose() == InterpretationPurpose.ANALYZE
-                    && job.targetScheduleId() != null
-                    && jobs.existsActiveAnalysis(job.userId(), job.targetScheduleId(), job.id())) {
-                throw new AnalysisInProgressException(job.targetScheduleId());
-            }
             if (countChargedWithin(job.userId(), startsAt, resetsAt) >= limit) {
                 return Optional.empty();
             }

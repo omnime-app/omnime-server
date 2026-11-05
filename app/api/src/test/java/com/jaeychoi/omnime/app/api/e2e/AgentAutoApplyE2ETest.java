@@ -30,11 +30,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.assistant.AgentModelReply;
-import com.jaeychoi.omnime.domain.assistant.AgentModelRequest;
 import com.jaeychoi.omnime.domain.assistant.tool.ToolCall;
 import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.user.auth.port.TokenIssuer;
-import com.jaeychoi.omnime.infrastructure.persistence.TeamCleanup;
 
 /**
  * 보장: 자동 모드에서 확신이 하한을 넘으면 Omni가 카드를 기다리지 않고 바로 하고, 그 카드는 대화에 "했어요"로 남는다. 되돌리기는 바로 한
@@ -80,39 +78,35 @@ class AgentAutoApplyE2ETest {
 
     @AfterEach
     void tearDown() {
-        teams.forEach(team -> TeamCleanup.delete(jdbc, "id = ?", team));
-        TeamCleanup.delete(jdbc, "id IN (SELECT team_id FROM team_members WHERE user_id IN (?, ?))", alice, bob);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", alice, bob);
     }
 
     @Test
-    @DisplayName("자동 모드면 나만 있는 새 모임을 바로 만들고, 그 사람만 한 번 되돌린다")
-    void createsAGroupRightAwayAndOnlyItsOwnerUndoesItOnce() throws Exception {
+    @DisplayName("자동 모드면 할 일 완료를 바로 하고, 그 사람만 한 번 되돌린다")
+    void completesRightAwayAndOnlyItsOwnerUndoesItOnce() throws Exception {
         automatic(alice);
-        teamTurn(alice, "러닝 모임 만들어 줘", call("propose_create_team", "{\"name\":\"E2E바로러닝\",\"confidence\":95}"));
+        String report = todo(alice, "E2E 바로 보고서");
+        scheduleTurn(alice, "보고서 다 했어", call("propose_complete", COMPLETE.formatted(95)));
 
         JsonNode card = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
-        assertThat(card.path("kind").asText()).isEqualTo("create_team");
+        assertThat(card.path("kind").asText()).isEqualTo("complete");
         assertThat(card.path("status").asText()).isEqualTo("DONE");
         assertThat(card.path("autoApplied").asBoolean()).isTrue();
         assertThat(card.path("undoable").asBoolean()).isTrue();
         assertThat(card.path("undoableUntil").isTextual()).isTrue();
-        assertThat(card.path("summary").asText()).isEqualTo("‘E2E바로러닝’ 모임을 만들었어요");
-        UUID team = UUID.fromString(card.path("result").path("teamId").asText());
-        teams.add(team);
-        assertThat(teamStatus(team)).isEqualTo("ACTIVE");
+        assertThat(checks(report)).isOne();
         assertThat(get("/v1/ai-actions", alice).getBody()).as("기다리는 카드가 아니다").isEqualTo("[]");
         String undo = "/v1/ai-actions/" + card.path("id").asText() + "/undo";
 
         assertThat(post(undo, bob, "").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(teamStatus(team)).isEqualTo("ACTIVE");
+        assertThat(checks(report)).isOne();
 
         ResponseEntity<String> undone = post(undo, alice, "");
         assertThat(undone.getStatusCode()).as(undone.getBody()).isEqualTo(HttpStatus.OK);
         JsonNode after = json.readTree(undone.getBody());
         assertThat(after.path("undoable").asBoolean()).isFalse();
         assertThat(after.path("undoneAt").isTextual()).isTrue();
-        assertThat(teamStatus(team)).isEqualTo("PENDING_DELETE");
+        assertThat(checks(report)).isZero();
 
         ResponseEntity<String> again = post(undo, alice, "");
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -120,89 +114,37 @@ class AgentAutoApplyE2ETest {
     }
 
     @Test
-    @DisplayName("바로 만든 모임에 그사이 누가 들었으면 되돌리지 않는다 — 멤버는 지우는 잠금 안에서 본다")
-    void doesNotUndoAGroupSomeoneJoinedSince() throws Exception {
-        automatic(alice);
-        teamTurn(alice, "러닝 모임 만들어 줘", call("propose_create_team", "{\"name\":\"E2E든러닝\",\"confidence\":95}"));
-        JsonNode card = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
-        UUID team = UUID.fromString(card.path("result").path("teamId").asText());
-        teams.add(team);
-        jdbc.update(
-                "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'MEMBER', now(), 1)",
-                team,
-                bob);
-
-        ResponseEntity<String> undo = post("/v1/ai-actions/" + card.path("id").asText() + "/undo", alice, "");
-
-        assertThat(undo.getStatusCode()).as(undo.getBody()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(undo.getBody()).contains("NOT_UNDOABLE");
-        assertThat(teamStatus(team)).isEqualTo("ACTIVE");
-        JsonNode after = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
-        assertThat(after.path("undoneAt").isMissingNode()
-                        || after.path("undoneAt").isNull())
-                .as("되돌린 것으로 남지 않는다")
-                .isTrue();
-    }
-
-    @Test
     @DisplayName("확인 모드면 카드로 남고, 눌러 실행한 카드는 되돌리기가 없다")
     void manualModeLeavesACardAndAConfirmedCardIsNotUndoable() throws Exception {
-        teamTurn(alice, "러닝 모임 만들어 줘", call("propose_create_team", "{\"name\":\"E2E확인러닝\",\"confidence\":100}"));
+        String report = todo(alice, "E2E 확인 보고서");
+        scheduleTurn(alice, "보고서 다 했어", call("propose_complete", COMPLETE.formatted(100)));
 
         JsonNode card = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
         assertThat(card.path("status").asText()).isEqualTo("PENDING");
         assertThat(card.path("autoApplied").asBoolean()).isFalse();
-        assertThat(card.path("undoable").asBoolean()).isFalse();
-        String id = card.path("id").asText();
-        ResponseEntity<String> confirmed = post("/v1/ai-actions/" + id + "/confirm", alice, "");
-        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
-        teams.add(UUID.fromString(
-                json.readTree(confirmed.getBody()).path("result").path("teamId").asText()));
+        assertThat(checks(report)).isZero();
 
-        ResponseEntity<String> undo = post("/v1/ai-actions/" + id + "/undo", alice, "");
-        assertThat(undo.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(undo.getBody()).contains("NOT_UNDOABLE");
+        ResponseEntity<String> confirmed =
+                post("/v1/ai-actions/" + card.path("id").asText() + "/confirm", alice, "");
+        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(json.readTree(confirmed.getBody()).path("undoable").asBoolean())
+                .isFalse();
+        assertThat(checks(report)).isOne();
+        assertThat(post("/v1/ai-actions/" + card.path("id").asText() + "/undo", alice, "")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
     @DisplayName("확신을 내지 않으면 자동 모드여도 카드다")
     void noConfidenceLeavesACard() throws Exception {
         automatic(alice);
-        teamTurn(alice, "러닝 모임 만들어 줘", call("propose_create_team", "{\"name\":\"E2E모름러닝\"}"));
-
-        assertThat(onlyCardIn(get("/v1/ai-conversation", alice).getBody())
-                        .path("status")
-                        .asText())
-                .isEqualTo("PENDING");
-    }
-
-    @Test
-    @DisplayName("메모 끝냄은 자동 모드에 확신 100이어도 언제나 카드다 — 메모는 되살릴 길이 없다")
-    void aFinishedMemoIsAlwaysACard() throws Exception {
-        automatic(alice);
-        writeMemo(alice, "원단 구매");
-        model.then(request -> calls(call("ask_schedule", "{\"task\":\"원단 메모 지워 줘\"}")))
-                .then(request -> calls(call("list_memos", "{}")))
-                .then(request -> calls(call(
-                        "propose_memo_done", "{\"memo\":\"" + memoRefIn(request, "원단 구매") + "\",\"confidence\":100}")))
-                .then(request -> AgentModelReply.answer("메모 카드"))
-                .then(request -> AgentModelReply.answer("‘원단 구매’ 메모를 지울까요?"));
-        runInterpretationJob.run(UUID.fromString(submit(alice, "원단 메모 지워 줘")));
+        todo(alice, "E2E 모름 보고서");
+        scheduleTurn(alice, "보고서 다 했어", call("propose_complete", "{\"schedule\":\"s1\",\"date\":\"2026-11-04\"}"));
 
         JsonNode card = onlyCardIn(get("/v1/ai-conversation", alice).getBody());
-        assertThat(card.path("kind").asText()).isEqualTo("finish_memo");
         assertThat(card.path("status").asText()).isEqualTo("PENDING");
         assertThat(card.path("autoApplied").asBoolean()).isFalse();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memos WHERE user_id = ?", Integer.class, alice))
-                .as("누르기 전에는 지우지 않는다")
-                .isOne();
-
-        ResponseEntity<String> confirmed =
-                post("/v1/ai-actions/" + card.path("id").asText() + "/confirm", alice, "");
-
-        assertThat(confirmed.getStatusCode()).as(confirmed.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memos WHERE user_id = ?", Integer.class, alice))
-                .isZero();
     }
 
     // ── 도우미 ──────────────────────────────────────────────────────────────────────────────
@@ -220,46 +162,47 @@ class AgentAutoApplyE2ETest {
                 .isTrue();
     }
 
-    /** 안내 → 모임 에이전트(모임 목록 → 주어진 호출) → 말 답. */
-    private void teamTurn(UUID user, String said, ToolCall... proposing) {
-        model.then(request -> calls(call("ask_team", "{\"task\":\"" + said + "\"}")))
-                .then(request -> calls(call("list_teams", "{}")))
+    private static final String COMPLETE = "{\"schedule\":\"s1\",\"date\":\"2026-11-04\",\"confidence\":%d}";
+
+    /** 안내 → 일정 에이전트(그날 목록 → 주어진 호출) → 말 답. */
+    private void scheduleTurn(UUID user, String said, ToolCall... proposing) {
+        model.then(request -> calls(call("ask_schedule", "{\"task\":\"" + said + "\"}")))
+                .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
                 .then(request -> calls(proposing))
                 .then(request -> AgentModelReply.answer("결과"))
                 .then(request -> AgentModelReply.answer("결과를 알려 드려요."));
         runInterpretationJob.run(UUID.fromString(submit(user, said)));
     }
 
+    /** 할 일 종류의 일정 하나(2026-11-04 10시). */
+    private String todo(UUID owner, String title) throws Exception {
+        ResponseEntity<String> category =
+                post("/v1/categories", owner, "{\"name\":\"할일\",\"color\":\"#FF8A00\",\"type\":\"TODO\"}");
+        assertThat(category.getStatusCode().is2xxSuccessful())
+                .as(category.getBody())
+                .isTrue();
+        String categoryId = json.readTree(category.getBody()).path("id").asText();
+        ResponseEntity<String> created = post(
+                "/v1/schedules",
+                owner,
+                "{\"title\":\"" + title + "\",\"startAt\":\"2026-11-04T10:00:00+09:00\","
+                        + "\"endAt\":\"2026-11-04T11:00:00+09:00\",\"allDay\":false,\"timezone\":\"Asia/Seoul\","
+                        + "\"categoryId\":\"" + categoryId + "\"}");
+        assertThat(created.getStatusCode().is2xxSuccessful())
+                .as(created.getBody())
+                .isTrue();
+        return json.readTree(created.getBody()).path("id").asText();
+    }
+
+    private int checks(String schedule) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM schedule_checks WHERE schedule_id = ?::uuid", Integer.class, schedule);
+    }
+
     private JsonNode onlyCardIn(String conversation) throws Exception {
         JsonNode actions = json.readTree(conversation).path("content").get(0).path("actions");
         assertThat(actions.size()).as(conversation).isEqualTo(1);
         return actions.get(0);
-    }
-
-    private String teamStatus(UUID team) {
-        return jdbc.queryForObject("SELECT status FROM teams WHERE id = ?", String.class, team);
-    }
-
-    private void writeMemo(UUID owner, String text) {
-        ResponseEntity<String> written = post("/v1/memos", owner, "{\"text\":\"" + text + "\"}");
-        assertThat(written.getStatusCode().is2xxSuccessful())
-                .as(written.getBody())
-                .isTrue();
-    }
-
-    /** 메모 목록 결과에서 그 글의 참조. */
-    private String memoRefIn(AgentModelRequest request, String text) {
-        try {
-            for (JsonNode item :
-                    json.readTree(request.messages().getLast().text()).path("items")) {
-                if (text.equals(item.path("text").asText())) {
-                    return item.path("ref").asText();
-                }
-            }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException wrong) {
-            throw new IllegalStateException(wrong);
-        }
-        throw new IllegalStateException("memo not listed: " + text);
     }
 
     private AgentModelReply calls(ToolCall... calls) {

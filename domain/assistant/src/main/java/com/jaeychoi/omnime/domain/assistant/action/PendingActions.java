@@ -24,6 +24,9 @@ import com.jaeychoi.omnime.support.common.UuidV7;
  * "아니 ‘러닝크루’로"가 두 장이 되어 둘 다 누르면 두 번 바뀌던 것), 하나를 실행하면 나머지를 닫는다. 누른 카드가 다시 눌러도 될 수 없는
  * 까닭으로 막히면({@link ActionFailures}) 그 카드도 닫는다. 닫은 카드의 상태는 거절과 같다(까닭은 {@link PendingAction.Closure}).
  *
+ * <p><b>실행기가 없는 종류의 카드</b>(Omni가 더는 하지 않는 일, 2026-11-06)는 없는 카드와 같다 — 누르기·거절·앱에서 한 것으로 닫기는
+ * {@link PendingActionNotFoundException}이고, 바로 한 일이었어도 되돌릴 수 없다. 배포 때 마이그레이션이 기다리던 그런 카드를 닫는다.
+ *
  * <p>자동 모드에서 확신이 하한을 넘은 일은 카드를 기다리지 않고 바로 한다({@link #apply}, 2026-10-29). 가르는 것은 부른 쪽이고, 여기는
  * 확인과 같은 실행기를 그 사람의 id로 부를 뿐이다. 바로 한 일은 {@code undoWindow} 안에서 되돌릴 수 있다({@link #undo}) — 실행기가
  * 재료를 준 일만.
@@ -152,8 +155,9 @@ public final class PendingActions {
     public PendingAction undo(UUID userId, UUID actionId) {
         PendingAction action =
                 store.find(userId, actionId).orElseThrow(() -> new PendingActionNotFoundException(actionId));
-        PendingAction.Automatic automatic =
-                action.automatic().orElseThrow(() -> new PendingActionNotUndoableException(actionId));
+        PendingAction.Automatic automatic = action.automatic()
+                .filter(found -> handlers.containsKey(action.kind()))
+                .orElseThrow(() -> new PendingActionNotUndoableException(actionId));
         if (automatic.undoneAt().isPresent()) {
             throw new PendingActionAlreadyUndoneException(actionId);
         }
@@ -194,6 +198,7 @@ public final class PendingActions {
      */
     public Optional<Instant> undoableUntil(PendingAction action) {
         return action.automatic()
+                .filter(automatic -> handlers.containsKey(action.kind()))
                 .filter(PendingAction.Automatic::reversible)
                 .filter(automatic -> action.status() == PendingAction.Status.DONE)
                 .flatMap(automatic -> action.decidedAt())
@@ -381,6 +386,7 @@ public final class PendingActions {
     private PendingAction waiting(UUID userId, UUID actionId) {
         PendingAction action = store.find(userId, actionId)
                 .filter(found -> !found.createdAt().isBefore(cutoff()))
+                .filter(found -> handlers.containsKey(found.kind()))
                 .orElseThrow(() -> new PendingActionNotFoundException(actionId));
         if (action.status() != PendingAction.Status.PENDING) {
             throw new PendingActionDecidedException(actionId, action.status());

@@ -26,12 +26,13 @@ import com.jaeychoi.omnime.domain.interpretation.job.RunInterpretationJob;
 import com.jaeychoi.omnime.domain.interpretation.proposal.ScheduleProposal;
 
 /**
- * 근무표가 만든 근무는 근무표의 길로만 바뀐다(2026-10-31 사용자) — 멤버는 근무 바꾸기, 모임장은 근무표 칸 바꾸기 카드. 일정 쪽 길(Omni의 지우기·바꾸기,
+ * 근무표가 만든 근무는 근무표의 길로만 바뀐다(2026-10-31 사용자) — 근무표는 Omni가 하지 않아 근무표 화면을 알려 준다(2026-11-06). 일정 쪽 길(Omni의 지우기·바꾸기,
  * 앱의 일정 수정·지우기, 남아 있던 카드의 수락)은 누구에게도 근무를 바꾸지 못하고, 자동 모드여도 아무것도 바로 하지 않는다. 모델만 대역이다.
  */
 @Import(AgentE2EConfig.class)
 class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
     private static final Pattern JOB_ID = Pattern.compile("\"jobId\":\"([^\"]+)\"");
+    private static final String ROSTER_LINE = "근무표는 Omni가 하지 않아요. 모임 화면의 ‘근무표’에서 할 수 있어요.";
 
     @Autowired
     private ReplayingAgentModel model;
@@ -47,9 +48,9 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         model.reset();
     }
 
-    /** 멤버(B)의 근무 — 지우기·바꾸기 모두 카드 없이 ROSTER_SHIFT, 다음 길은 근무 바꾸기. 자동 모드·확신 99여도 바뀌지 않는다. */
+    /** 멤버(B)의 근무 — 지우기·바꾸기 모두 카드 없이 ROSTER_SHIFT, 근무표 화면을 알려 준다. 자동 모드·확신 99여도 바뀌지 않는다. */
     @Test
-    void aMembersOwnShiftGetsNoCardFromTheScheduleToolsAndPointsToASwap() throws Exception {
+    void aMembersOwnShiftGetsNoCardFromTheScheduleToolsAndPointsToTheRosterScreen() throws Exception {
         Cast cast = cast();
         String roster = published(cast);
         UUID shift = shiftOf(roster, cast.b());
@@ -60,15 +61,15 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
             assertThat(result)
                     .as(result)
                     .contains("\"not_proposed\":\"ROSTER_SHIFT\"")
-                    .contains("근무 바꾸기")
+                    .contains(ROSTER_LINE)
                     .doesNotContain("waiting_for");
         }
         assertNothingChanged(cast.b(), shift);
     }
 
-    /** 모임장(A)의 자기 근무 — 같은 막힘, 다음 길은 근무표 칸 바꾸기 카드(모임장은 근무 바꾸기를 보내지 못한다). */
+    /** 모임장(A)의 자기 근무 — 같은 막힘, 같은 근무표 화면 안내. */
     @Test
-    void theLeadersOwnShiftIsRefusedTooAndPointsToTheCellCard() throws Exception {
+    void theLeadersOwnShiftIsRefusedToo() throws Exception {
         Cast cast = cast();
         String roster = published(cast);
         UUID shift = shiftOf(roster, cast.a());
@@ -79,8 +80,7 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
             assertThat(result)
                     .as(result)
                     .contains("\"not_proposed\":\"ROSTER_SHIFT\"")
-                    .contains("근무표 칸 바꾸기")
-                    .doesNotContain("근무 바꾸기)");
+                    .contains(ROSTER_LINE);
         }
         assertNothingChanged(cast.a(), shift);
     }
@@ -144,7 +144,7 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         assertThat(result)
                 .as(result)
                 .contains("\"not_proposed\":\"ROSTER_SHIFT\"")
-                .contains("근무 바꾸기");
+                .contains(ROSTER_LINE);
         JsonNode after = read(cast.b(), "/v1/schedules/" + shift);
         assertThat(after.path("reminderMinutesBeforeList")).isEqualTo(before.path("reminderMinutesBeforeList"));
         assertThat(after.path("startAt")).isEqualTo(before.path("startAt"));
@@ -246,39 +246,6 @@ class AgentRosterShiftWritesE2ETest extends RosterE2ESupport {
         } catch (com.jaeychoi.omnime.domain.interpretation.proposal.exception.NoScheduleFoundException nothing) {
             return List.of();
         }
-    }
-
-    /** 모임장이 남(B)의 근무를 바꾸는 길은 근무표 칸 카드이고, 자동 모드·확신 100이어도 바로 하지 않는다. */
-    @Test
-    void theLeadersCellChangeToSomeoneElsesShiftIsAlwaysACard() throws Exception {
-        Cast cast = cast();
-        String roster = published(cast);
-        automatic(cast.a());
-        String before = read(cast.a(), "/v1/rosters/" + roster + "/published")
-                .get("assignments")
-                .toString();
-
-        model.then(request -> calls(call("ask_roster", "{\"task\":\"민지 첫날 근무 빼 줘\"}")))
-                .then(request -> calls(call(
-                        "propose_roster_cells",
-                        "{\"edit\":\"CLEAR\",\"name\":\"" + nicknameOf(cast.b()) + "\",\"date\":\"" + start
-                                + "\",\"confidence\":100}")))
-                .then(request -> AgentModelReply.answer("칸 카드"))
-                .then(request -> AgentModelReply.answer("아래 카드에서 확인해 주세요."));
-        runInterpretationJob.run(UUID.fromString(submit(cast.a(), "민지 첫날 근무 빼 줘")));
-
-        assertThat(jdbc.queryForList(
-                        "SELECT status FROM ai_pending_actions WHERE user_id = ? AND kind = 'roster_cells'",
-                        String.class,
-                        cast.a()))
-                .containsExactly("PENDING");
-        assertThat(read(cast.a(), "/v1/rosters/" + roster + "/published")
-                        .get("assignments")
-                        .toString())
-                .as("누르기 전에는 게시본 그대로")
-                .isEqualTo(before);
-        assertThat(status(cast.b(), "/v1/schedules/" + shiftOf(roster, cast.b())))
-                .isEqualTo(HttpStatus.OK);
     }
 
     // ---- 돕는 것 ----

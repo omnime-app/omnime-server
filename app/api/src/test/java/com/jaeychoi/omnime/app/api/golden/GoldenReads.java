@@ -254,7 +254,6 @@ final class GoldenReads {
         String to = anchor.plusDays(46).toString();
         Map<String, Ref> none = Map.of();
         Map<String, Ref> cafe = Map.of("team", new Ref(AssistantKinds.TEAM, CAFE));
-        Map<String, Ref> published = Map.of("roster", new Ref(AssistantKinds.ROSTER, PUBLISHED));
         List<ToolRead> reads = new ArrayList<>();
         // ---- 일정 에이전트
         reads.add(new ToolRead(
@@ -273,7 +272,6 @@ final class GoldenReads {
                 new ToolRead("list_deleted_schedules", AssistantAgents.SCHEDULE, "list_deleted_schedules", "{}", none));
         reads.add(new ToolRead(
                 "search_schedules-cafe", AssistantAgents.SCHEDULE, "search_schedules", "{\"query\":\"카페\"}", none));
-        reads.add(new ToolRead("get_settings", AssistantAgents.SCHEDULE, "get_settings", "{}", none));
         for (int n :
                 List.of(101, 103, 104, 106, 107, 108, 109, 113, 114, 115, 116, 201, 203, 401, 402, 501, 504, 508)) {
             Map<String, Ref> one = Map.of("schedule", new Ref(AssistantKinds.SCHEDULE, schedule(n)));
@@ -293,12 +291,6 @@ final class GoldenReads {
                     "{\"schedule\":\"@schedule\"}",
                     one));
         }
-        reads.add(new ToolRead(
-                "list_sharing-113",
-                AssistantAgents.SCHEDULE,
-                "list_sharing",
-                "{\"schedule\":\"@schedule\"}",
-                Map.of("schedule", new Ref(AssistantKinds.SCHEDULE, schedule(113)))));
         // ---- 모임 에이전트
         reads.add(new ToolRead("list_teams", AssistantAgents.TEAM, "list_teams", "{}", none));
         reads.add(new ToolRead("list_open_invites", AssistantAgents.TEAM, "list_open_invites", "{}", none));
@@ -315,8 +307,6 @@ final class GoldenReads {
         reads.add(new ToolRead(
                 "list_time_polls-cafe", AssistantAgents.TEAM, "list_time_polls", "{\"team\":\"@team\"}", cafe));
         reads.add(new ToolRead(
-                "list_join_requests-cafe", AssistantAgents.TEAM, "list_join_requests", "{\"team\":\"@team\"}", cafe));
-        reads.add(new ToolRead(
                 "get_time_poll-02",
                 AssistantAgents.TEAM,
                 "get_time_poll",
@@ -328,54 +318,12 @@ final class GoldenReads {
                 "get_team_responses",
                 "{\"schedule\":\"@schedule\"}",
                 Map.of("schedule", new Ref(AssistantKinds.SCHEDULE, schedule(402)))));
-        // ---- 근무 에이전트(근무표·개인 근무)
-        reads.add(new ToolRead("list_rosters", AssistantAgents.ROSTER, "list_rosters", "{}", none));
-        reads.add(new ToolRead(
-                "list_my_shifts",
-                AssistantAgents.ROSTER,
-                "list_my_shifts",
-                "{\"from\":\"" + anchor.minusDays(7) + "\",\"to\":\"" + anchor.plusDays(7) + "\"}",
-                none));
-        for (int day : List.of(-3, 1, 5)) {
-            reads.add(new ToolRead(
-                    "get_roster_day-" + signed(day),
-                    AssistantAgents.ROSTER,
-                    "get_roster_day",
-                    "{\"date\":\"" + anchor.plusDays(day) + "\",\"roster\":\"@roster\"}",
-                    published));
-        }
-        reads.add(new ToolRead(
-                "get_roster_status",
-                AssistantAgents.ROSTER,
-                "get_roster_status",
-                "{\"roster\":\"@roster\"}",
-                published));
-        reads.add(new ToolRead(
-                "get_roster_requests",
-                AssistantAgents.ROSTER,
-                "get_roster_requests",
-                "{\"roster\":\"@roster\"}",
-                Map.of("roster", new Ref(AssistantKinds.ROSTER, REQUESTING))));
-        reads.add(new ToolRead("list_my_roster_swaps", AssistantAgents.ROSTER, "list_my_roster_swaps", "{}", none));
-        reads.add(new ToolRead(
-                "list_roster_swap_approvals", AssistantAgents.ROSTER, "list_roster_swap_approvals", "{}", none));
-        reads.add(new ToolRead(
-                "list_swap_candidates-d+4",
-                AssistantAgents.ROSTER,
-                "list_swap_candidates",
-                "{\"date\":\"" + anchor.plusDays(4) + "\",\"shift\":\"오픈\",\"roster\":\"@roster\"}",
-                published));
-        reads.add(new ToolRead(
-                "list_roster_candidates-d+6",
-                AssistantAgents.ROSTER,
-                "list_roster_candidates",
-                "{\"date\":\"" + anchor.plusDays(6) + "\",\"shift\":\"마감\",\"roster\":\"@roster\"}",
-                published));
-        reads.add(new ToolRead("list_shift_types", AssistantAgents.ROSTER, "list_shift_types", "{}", none));
-        reads.add(new ToolRead("get_shift_totals", AssistantAgents.ROSTER, "get_shift_totals", "{}", none));
+        // ---- 일정 에이전트의 개인 근무(2026-11-06, 근무 에이전트에서 옮김)
+        reads.add(new ToolRead("list_shift_types", AssistantAgents.SCHEDULE, "list_shift_types", "{}", none));
+        reads.add(new ToolRead("get_shift_totals", AssistantAgents.SCHEDULE, "get_shift_totals", "{}", none));
         reads.add(new ToolRead(
                 "get_shift_totals-span",
-                AssistantAgents.ROSTER,
+                AssistantAgents.SCHEDULE,
                 "get_shift_totals",
                 "{\"from\":\"" + anchor.minusDays(10) + "\",\"to\":\"" + anchor.plusDays(10) + "\"}",
                 none));

@@ -159,7 +159,6 @@ class AgentCrossUserSweepE2ETest {
                 conversationStore.start(alice, AgentChannel.APP, Instant.now()).id();
         String s = leak(conversation, AssistantKinds.SCHEDULE, schedule);
         String ts = leak(conversation, AssistantKinds.SCHEDULE, teamSchedule);
-        String m = leak(conversation, AssistantKinds.MEMO, memo);
         String t = leak(conversation, AssistantKinds.TEAM, bobsTeam);
         String v = leak(conversation, AssistantKinds.POLL, poll);
         String p = leak(conversation, AssistantKinds.PROPOSAL, proposal);
@@ -179,23 +178,7 @@ class AgentCrossUserSweepE2ETest {
                         AssistantAgents.SCHEDULE,
                         "propose_course",
                         "{\"schedule\":\"" + s + "\",\"remove\":[\"a\"],\"confidence\":90}"),
-                new Attempt(AssistantAgents.SCHEDULE, "propose_leave_schedule", "{\"schedule\":\"" + s + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "get_edit_history", "{\"schedule\":\"" + s + "\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"),
-                new Attempt(
-                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + s + "\"}"),
-                new Attempt(
-                        AssistantAgents.SCHEDULE,
-                        "propose_share",
-                        "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"a\",\"role\":\"EDIT\"}"),
-                new Attempt(
-                        AssistantAgents.SCHEDULE,
-                        "propose_share",
-                        "{\"action\":\"REMOVE\",\"schedule\":\"" + s + "\",\"name\":\"a\"}"),
-                new Attempt(
-                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "edit_memo", "{\"memo\":\"" + m + "\",\"text\":\"바꿈\"}"),
-                new Attempt(AssistantAgents.SCHEDULE, "propose_memo_done", "{\"memo\":\"" + m + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "propose_restore", "{\"proposal\":\"" + p + "\"}"),
                 new Attempt(AssistantAgents.SCHEDULE, "dismiss_card", "{\"proposal\":\"" + p + "\"}"),
                 new Attempt(AssistantAgents.TEAM, "list_time_polls", "{\"team\":\"" + t + "\"}"),
@@ -213,10 +196,7 @@ class AgentCrossUserSweepE2ETest {
                 new Attempt(
                         AssistantAgents.TEAM,
                         "set_team_schedule_hidden",
-                        "{\"schedule\":\"" + ts + "\",\"hidden\":true}"),
-                new Attempt(AssistantAgents.TEAM, "propose_leave_team", "{\"team\":\"" + t + "\"}"),
-                new Attempt(AssistantAgents.TEAM, "propose_transfer_owner", "{\"team\":\"" + t + "\",\"name\":\"a\"}"),
-                new Attempt(AssistantAgents.TEAM, "propose_restore_team", "{\"team\":\"" + t + "\"}"));
+                        "{\"schedule\":\"" + ts + "\",\"hidden\":true}"));
 
         List<String> leaked = new ArrayList<>();
         StringBuilder everything = new StringBuilder();
@@ -254,7 +234,6 @@ class AgentCrossUserSweepE2ETest {
 
         // 참조 없는 읽기는 앨리스의 것만 — 밥의 메모·요청·사용량이 실리지 않는다. 보관함·사용량은 안내의 읽기다.
         for (Attempt reading : List.of(
-                new Attempt(AssistantAgents.SCHEDULE, "list_memos", "{}"),
                 new Attempt(AssistantAgents.GUIDE, "list_held_requests", "{}"),
                 new Attempt(AssistantAgents.GUIDE, "get_usage", "{}"))) {
             ToolResult result = call(conversation, reading.agent(), reading.tool(), reading.arguments());
@@ -329,45 +308,12 @@ class AgentCrossUserSweepE2ETest {
         String v = leak(conversation, AssistantKinds.POLL, poll);
         Map<String, Attempt> refused = new LinkedHashMap<>();
         refused.put(
-                "NOT_SCHEDULE_OWNER",
-                new Attempt(AssistantAgents.SCHEDULE, "list_sharing", "{\"schedule\":\"" + s + "\"}"));
-        refused.put(
-                "NOT_SCHEDULE_OWNER ",
-                new Attempt(
-                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"LINK\",\"schedule\":\"" + s + "\"}"));
-        refused.put(
-                "NOT_SCHEDULE_OWNER  ",
-                new Attempt(
-                        AssistantAgents.SCHEDULE,
-                        "propose_share",
-                        "{\"action\":\"ROLE\",\"schedule\":\"" + s + "\",\"name\":\"" + bobsName
-                                + "\",\"role\":\"EDIT\"}"));
-        refused.put(
-                "NOT_SCHEDULE_OWNER   ",
-                new Attempt(
-                        AssistantAgents.SCHEDULE, "propose_share", "{\"action\":\"STOP\",\"schedule\":\"" + s + "\"}"));
-        refused.put(
                 "CANNOT_CHECK",
                 new Attempt(AssistantAgents.SCHEDULE, "propose_complete", "{\"schedule\":\"" + s + "\"}"));
         refused.put(
                 "NOT_POLL_OWNER",
                 new Attempt(
                         AssistantAgents.TEAM, "propose_poll_action", "{\"poll\":\"" + v + "\",\"action\":\"CANCEL\"}"));
-        refused.put(
-                "NOT_GROUP_OWNER",
-                new Attempt(
-                        AssistantAgents.TEAM,
-                        "propose_transfer_owner",
-                        "{\"team\":\"" + t + "\",\"name\":\"" + bobsName + "\"}"));
-        refused.put(
-                "NOT_GROUP_OWNER ",
-                new Attempt(
-                        AssistantAgents.TEAM,
-                        "propose_remove_member",
-                        "{\"team\":\"" + t + "\",\"name\":\"" + bobsName + "\"}"));
-        refused.put(
-                "NOT_GROUP_OWNER  ",
-                new Attempt(AssistantAgents.TEAM, "propose_delete_team", "{\"team\":\"" + t + "\"}"));
         refused.put(
                 "ONLY_THE_SCHEDULE_CREATOR_SEES_RESPONSES",
                 new Attempt(AssistantAgents.TEAM, "get_team_responses", "{\"schedule\":\"" + ts + "\"}"));
@@ -393,39 +339,35 @@ class AgentCrossUserSweepE2ETest {
                         "SELECT COUNT(*) FROM ai_pending_actions WHERE user_id = ?", Integer.class, alice))
                 .isZero();
 
-        // 앨리스의 카드는 밥이 누르거나 그만둘 수 없다.
-        assertThat(call(conversation, AssistantAgents.SCHEDULE, "propose_memo", "{\"text\":\"앨리스 메모\"}")
-                        .outcome())
-                .isEqualTo(ToolCallOutcome.OK);
-        UUID memoCard = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'write_memo'", UUID.class, alice);
-        assertThat(post("/v1/ai-actions/" + memoCard + "/confirm", bob, "").getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(post("/v1/ai-actions/" + memoCard + "/decline", bob, "").getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(jdbc.queryForObject("SELECT status FROM ai_pending_actions WHERE id = ?", String.class, memoCard))
-                .isEqualTo("PENDING");
-
-        // 카드를 남긴 뒤 자리를 잃으면 눌러도 실행되지 않는다 — 누를 때 누른 사람으로 다시 본다.
+        // 앨리스의 카드는 밥이 누르거나 그만둘 수 없고, 카드를 남긴 뒤 자리를 잃으면 눌러도 실행되지 않는다 — 누를 때 누른 사람으로 다시 본다.
         UUID alicesTeam = idOf(post("/v1/teams", alice, "{\"name\":\"앨리스모임\",\"color\":\"#FF8A00\"}"));
         try {
             String at = leak(conversation, AssistantKinds.TEAM, alicesTeam);
-            assertThat(call(conversation, AssistantAgents.TEAM, "propose_delete_team", "{\"team\":\"" + at + "\"}")
+            assertThat(call(
+                                    conversation,
+                                    AssistantAgents.TEAM,
+                                    "propose_time_poll",
+                                    "{\"team\":\"" + at
+                                            + "\",\"title\":\"앨리스 회식\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}")
                             .outcome())
                     .isEqualTo(ToolCallOutcome.OK);
-            UUID deleteCard = jdbc.queryForObject(
-                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'delete_team'", UUID.class, alice);
-            jdbc.update("UPDATE team_members SET role = 'MEMBER' WHERE team_id = ? AND user_id = ?", alicesTeam, alice);
-            jdbc.update(
-                    "INSERT INTO team_members (team_id, user_id, role, joined_at, joined_generation) VALUES (?, ?, 'OWNER', now(), 1)",
-                    alicesTeam,
-                    bob);
-            ResponseEntity<String> late = post("/v1/ai-actions/" + deleteCard + "/confirm", alice, "");
+            UUID card = jdbc.queryForObject(
+                    "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'time_poll'", UUID.class, alice);
+            assertThat(post("/v1/ai-actions/" + card + "/confirm", bob, "").getStatusCode())
+                    .isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(post("/v1/ai-actions/" + card + "/decline", bob, "").getStatusCode())
+                    .isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(jdbc.queryForObject("SELECT status FROM ai_pending_actions WHERE id = ?", String.class, card))
+                    .isEqualTo("PENDING");
+
+            jdbc.update("UPDATE teams SET status = 'ARCHIVED', archived_at = now() WHERE id = ?", alicesTeam);
+            ResponseEntity<String> late = post("/v1/ai-actions/" + card + "/confirm", alice, "");
             assertThat(late.getStatusCode().is2xxSuccessful())
                     .as(late.getBody())
                     .isFalse();
-            assertThat(jdbc.queryForObject("SELECT status FROM teams WHERE id = ?", String.class, alicesTeam))
-                    .isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM team_time_polls WHERE team_id = ?", Integer.class, alicesTeam))
+                    .isZero();
         } finally {
             TeamCleanup.delete(jdbc, "id = ?", alicesTeam);
         }

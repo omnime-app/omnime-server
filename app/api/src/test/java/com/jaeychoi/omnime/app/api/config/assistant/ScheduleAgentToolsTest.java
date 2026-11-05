@@ -38,20 +38,15 @@ class ScheduleAgentToolsTest {
                         "propose_steps",
                         "propose_revision",
                         "dismiss_card",
-                        "list_memos",
-                        "write_memo",
-                        "propose_memo",
-                        "propose_memo_done",
-                        "list_sharing",
-                        "propose_share",
                         "propose_course",
                         "propose_complete",
                         "propose_restore",
-                        "propose_leave_schedule",
-                        "edit_memo",
                         "get_edit_history",
-                        "get_settings",
-                        "propose_settings");
+                        "list_shift_types",
+                        "get_shift_totals",
+                        "propose_shifts",
+                        "propose_shift_types",
+                        "propose_shift_overtime");
     }
 
     /**
@@ -66,17 +61,46 @@ class ScheduleAgentToolsTest {
         assertThat(AssistantAgents.MESSENGER.allows("propose_creates")).isFalse();
     }
 
-    /**
-     * 내 일정 공유는 도구 하나(2026-10-31 역할 점검 Q2) — 묶기 전 넷이 돌아오면 모델이 고를 도구가 다시 는다. 공유받은 일정 나가기는 권한이 반대라 따로
-     * 남는다.
-     */
+    /** Omni는 일정 일만 한다(2026-11-06) — 메모장·공유·나가기·앱 설정·모임 관리·근무표 도구는 어느 에이전트에도 없다. */
     @Test
-    void sharingAPersonalScheduleIsOneToolAndLeavingStaysApart() {
-        for (String old :
-                List.of("propose_share_link", "propose_share_role", "propose_share_remove", "propose_share_stop")) {
-            assertThat(AssistantAgents.SCHEDULE.allows(old)).as(old).isFalse();
+    void noAgentHoldsTheToolsOfWorkOutsideOmni() {
+        List<String> removed = List.of(
+                "list_memos",
+                "write_memo",
+                "edit_memo",
+                "propose_memo",
+                "propose_memo_done",
+                "list_sharing",
+                "propose_share",
+                "propose_leave_schedule",
+                "get_settings",
+                "propose_settings",
+                "propose_create_team",
+                "propose_edit_team",
+                "propose_delete_team",
+                "propose_restore_team",
+                "propose_leave_team",
+                "propose_remove_member",
+                "propose_transfer_owner",
+                "propose_team_invite",
+                "propose_join_decision",
+                "list_join_requests",
+                "ask_roster",
+                "list_rosters",
+                "propose_roster_cells",
+                "roster_session_set",
+                "suggest_steps");
+        for (var agent : List.of(
+                AssistantAgents.GUIDE,
+                AssistantAgents.GUIDE_READ_ONLY,
+                AssistantAgents.SCHEDULE,
+                AssistantAgents.TEAM,
+                AssistantAgents.MESSENGER)) {
+            assertThat(agent.toolNames()).as(agent.key()).doesNotContainAnyElementsOf(removed);
         }
-        assertThat(AssistantAgents.SCHEDULE.toolNames()).contains("propose_share", "propose_leave_schedule");
+        assertThat(AssistantAgents.TEAM.allows("propose_invite_answer"))
+                .as("모임 일정 초대 답하기는 남는다(Q1)")
+                .isTrue();
     }
 
     @Test
@@ -97,11 +121,11 @@ class ScheduleAgentToolsTest {
     }
 
     /**
-     * 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1) — 일정 제안 카드(p1)든 확인 카드(a1)든 {@code dismiss_card}다. 카드를 만드는 세 에이전트가 모두 든다.
+     * 카드 닫기는 도구 하나(2026-10-31 역할 점검 Q1) — 일정 제안 카드(p1)든 확인 카드(a1)든 {@code dismiss_card}다. 카드를 만드는 두 에이전트가 모두 든다.
      */
     @Test
     void closingAWaitingCardIsOneToolForEveryCardAgent() {
-        for (var agent : List.of(AssistantAgents.SCHEDULE, AssistantAgents.TEAM, AssistantAgents.ROSTER)) {
+        for (var agent : List.of(AssistantAgents.SCHEDULE, AssistantAgents.TEAM)) {
             assertThat(agent.allows("dismiss_card")).as(agent.key()).isTrue();
             assertThat(agent.allows("dismiss_proposal")).as(agent.key()).isFalse();
         }

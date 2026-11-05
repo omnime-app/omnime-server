@@ -55,8 +55,8 @@ import com.jaeychoi.omnime.support.common.UuidV7;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 에이전트가 낸 일을 AI 제안으로 남긴다 — 제안의 규칙이 모인 한 자리다. 에이전트의 제안 도구({@link #proposeForAgent}), ✦ AI 분석
- * ({@link #proposeAnalysis}), 참여 답 카드({@link #answerInviteForAgent})가 여기를 지난다. 결과를 저장하므로 AI Inbox가 나중에 다시 열어볼
+ * 에이전트가 낸 일을 AI 제안으로 남긴다 — 제안의 규칙이 모인 한 자리다. 에이전트의 제안 도구({@link #proposeForAgent})와 참여 답
+ * 카드({@link #answerInviteForAgent})가 여기를 지난다. 결과를 저장하므로 AI Inbox가 나중에 다시 열어볼
  * 수 있다.
  *
  * <p><b>신뢰도는 제안마다 따로 매긴다.</b> 자동 확정 여부는 사용자의 자동화 설정({@link ProposalReviewPolicy})이 정한다. 신뢰도가 사용자의
@@ -277,56 +277,6 @@ public class ScheduleInterpretationService {
             .disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
 
     /**
-     * 일정 하나를 <b>분석한</b> 답을 제안으로 남긴다. 답은 해석과 같은 모양({@code {"events":[...]}})이라 뒤쪽 — 초안, 종류
-     * 맞추기, 하위 작업 자리 재기, 서버 규칙 — 을 그대로 지난다. 다른 것은 셋이다.
-     *
-     * <ul>
-     *   <li><b>대상을 찾지 않는다.</b> 변경·하위 작업은 분석한 일정 하나로 못 박는다({@link ScheduleReference#fixed}). 모델이
-     *       적은 조건은 버린다. 그 일정을 이 사람이 고칠 수 있는지는 대상 확인이 본다
-     *   <li><b>언제나 확인을 받는다.</b> 사용자가 눌러 부른 것이라 이미 의사를 지났고, 나오는 것은 "이렇게 해 볼까요"다 —
-     *       자동 모드여도 반영하지 않는다
-     *   <li>하위 작업 고치기와 새 칸을 받는다. 분석은 그것을 그리는 새 앱만 부른다
-     * </ul>
-     *
-     * @param notes 분석한 메모(제안의 원문으로 남는다). 비어 있을 수 있다
-     */
-    public List<ScheduleProposal> proposeAnalysis(UUID userId, UUID scheduleId, String notes, AgentReading reading) {
-        return proposeAnalysis(userId, scheduleId, notes, reading, null, AskedTeams.none());
-    }
-
-    /**
-     * 모임 일정의 분석 — 새 일정은 그 모임의 일정 제안이 되고 설정은 분석한 일정의 것을 잇는다({@link AnalyzedTeam}). 고치기·하위
-     * 작업·코스는 분석한 일정 그대로다.
-     *
-     * @param team 분석한 일정의 모임. 개인 일정이면 {@code null}
-     * @param asked 그 모임 중 지금 이 사람이 일정을 만들 수 있는 것. 끝났거나 나갔으면 비어 있고, 그때 새 일정은 내지 않는다(개인 일정으로
-     *     바꾸지 않는다)
-     */
-    public List<ScheduleProposal> proposeAnalysis(
-            UUID userId, UUID scheduleId, String notes, AgentReading reading, AnalyzedTeam team, AskedTeams asked) {
-        // 분석은 달력에 묻지 않는다 — 분석 지시문의 답에는 보기가 없다. 앞 턴이 없으니 닫을 카드도 없다.
-        return propose(
-                new Proposing(
-                        userId,
-                        clock.instant().atZone(timezones.timezoneOf(userId)),
-                        null,
-                        List.of(),
-                        null,
-                        null,
-                        true,
-                        true,
-                        notes,
-                        scheduleId,
-                        null,
-                        asked,
-                        membersOf(userId, asked),
-                        team,
-                        false),
-                reading,
-                parse(reading.json()));
-    }
-
-    /**
      * 에이전트의 제안 도구가 낸 일 하나를 제안으로 만든다. 해석 길과 <b>같은 규칙</b>을 지난다 — 중복 의심, 확인 사유, 조치별 신뢰도
      * 하한과 자동화 설정, 하위 작업·코스, 종류 이름 맞추기, 자동 반영과 되돌리기 재료.
      *
@@ -412,11 +362,9 @@ public class ScheduleInterpretationService {
                         true,
                         true,
                         originalMessage,
-                        null,
                         team,
                         asked,
                         membersOf(userId, asked),
-                        null,
                         planned.alwaysAsk()),
                 reading,
                 new InterpretedSchedules(List.of(event), false, null));
@@ -444,8 +392,8 @@ public class ScheduleInterpretationService {
     }
 
     /**
-     * 제안 규칙의 시험 자리 — 모델 모양 그대로의 일 묶음({@code {"events":[...]}})을 규칙에 넣는다. 운영은 {@link #proposeForAgent}·
-     * {@link #proposeAnalysis}로 들어오고 둘 다 같은 규칙({@code propose})을 지난다. 대상은 일의 {@code reference}가 못 박은
+     * 제안 규칙의 시험 자리 — 모델 모양 그대로의 일 묶음({@code {"events":[...]}})을 규칙에 넣는다. 운영은 {@link #proposeForAgent}로 들어오고 같은
+     * 규칙({@code propose})을 지난다. 대상은 일의 {@code reference}가 못 박은
      * 일정이다(없으면 대상을 정하지 못한 제안이 된다).
      *
      * @param room 메신저 방(같은 방의 재공지 알아보기). 없으면 {@code null}
@@ -474,11 +422,9 @@ public class ScheduleInterpretationService {
                         acceptsStepEdits,
                         acceptsRenames,
                         originalMessage,
-                        null,
                         team,
                         askedTeams,
                         membersOf(userId, askedTeams),
-                        null,
                         false),
                 reading,
                 parse(reading.json()));
@@ -619,7 +565,6 @@ public class ScheduleInterpretationService {
      * 한 요청을 제안으로 만드는 데 필요한 것.
      *
      * @param source 어디서 왔는지. 비어 있으면 직접 입력이고 모달리티에서 유도한다
-     * @param fixedTarget 서버가 정해 둔 대상. 있으면 변경·하위 작업을 그 일정으로 못 박고 언제나 확인을 받는다
      * @param earlier 모델이 본 앞 턴. 번호를 이 표로 푼다
      * @param team 모임 연동에서 왔으면 그 모임. 개인 요청이면 비어 있다
      */
@@ -633,13 +578,10 @@ public class ScheduleInterpretationService {
             boolean acceptsStepEdits,
             boolean acceptsRenames,
             String originalMessage,
-            UUID fixedTarget,
             TeamRoute team,
             AskedTeams askedTeams,
             /** 고른 모임마다 멤버(나·차단 빼고). 읽은 이름을 그 모임의 사람에 맞춘다. */
             Map<UUID, List<AskedTeamMembers.Member>> askedMembers,
-            /** 분석한 모임 일정 — 있으면 새 일정의 모임 설정을 이름이 아니라 이것에서 잇는다. */
-            AnalyzedTeam analyzedTeam,
             /** 자동화 설정과 상관없이 언제나 확인을 받는다({@link AgentPlannedEvent#alwaysAsk}). */
             boolean alwaysAsk) {
 
@@ -657,14 +599,6 @@ public class ScheduleInterpretationService {
         UUID connectionId = request.connectionId();
         boolean acceptsStepEdits = request.acceptsStepEdits();
         boolean acceptsRenames = request.acceptsRenames();
-        if (request.fixedTarget() != null) {
-            interpreted = new InterpretedSchedules(
-                    interpreted.events().stream()
-                            .map(event -> event.pinnedTo(request.fixedTarget()))
-                            .toList(),
-                    interpreted.truncated(),
-                    null);
-        }
         // 상한은 지시문으로도 걸지만 모델이 지킨다는 보장이 없다. 넘겨 온 것은 잘라 내고, 잘랐다는
         // 사실은 모델이 스스로 신고한 것과 같은 신호로 합친다.
         boolean truncated = interpreted.truncated() || interpreted.events().size() > maxEvents;
@@ -687,11 +621,7 @@ public class ScheduleInterpretationService {
                     .toList();
         }
         if (events.isEmpty()) {
-            // 분석은 "일정 얘기가 아니었다"가 성립하지 않는다 — 일정을 열어 놓고 부른 것이다. 내밀 것이 없었을 뿐이다.
-            throw new NoScheduleFoundException(
-                    request.fixedTarget() != null
-                            ? InterpretationFailureReason.NOTHING_TO_CHANGE
-                            : emptyHandedReason(interpreted.events()));
+            throw new NoScheduleFoundException(emptyHandedReason(interpreted.events()));
         }
 
         InterpretationInputKind inputKind =
@@ -790,11 +720,6 @@ public class ScheduleInterpretationService {
                 // **새 칸을 쓰는 제안은 자동으로 반영하지 않는다**(2026-09-24 결정). 분 이동·새 제목·종류·회차 범위는
                 // 운영에서 아직 재 보지 않은 칸이라 사용자가 한 번 보고 정한다. 이미 물을 까닭이 있으면 그대로 둔다.
                 if (!review.requiresConfirmation() && usesNewFields(type, draft)) {
-                    review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
-                }
-                // 분석(서버가 대상을 정해 둔 요청)은 사용자가 눌러 부른 것이라 나오는 것을 언제나 보여 준다. 에이전트가 찾아보고 고른
-                // 대상은 확실한 대상으로 본다 — 자동화 설정을 따른다(2026-10-28 결정). 취소·새 칸은 위·아래 규칙대로 여전히 묻는다.
-                if (!review.requiresConfirmation() && request.fixedTarget() != null) {
                     review = ProposalReview.requiring(ProposalReviewReason.AUTOMATION_MODE);
                 }
                 // 다른 사람이 쓴 글을 읽은 턴의 에이전트가 낸 일은 자동으로 넣지 않는다 — 그 글에 숨은 지시에 끌려간 일일 수 있다. 사람이 카드를
@@ -962,9 +887,6 @@ public class ScheduleInterpretationService {
     private static AskedTeamSettings askedSettings(Proposing request, UUID teamId, InterpretedSchedule event) {
         InterpretedNewSchedule schedule = event.schedule();
         List<AskedTeamMembers.Member> members = request.askedMembers().getOrDefault(teamId, List.of());
-        if (request.analyzedTeam() != null) {
-            return request.analyzedTeam().settingsFor(schedule == null ? null : schedule.kind(), members);
-        }
         InterpretedTeamAsk ask =
                 schedule == null || schedule.team() == null ? InterpretedTeamAsk.none() : schedule.team();
         return ask.settingsFor(members, schedule == null ? null : schedule.kind());
@@ -1001,8 +923,7 @@ public class ScheduleInterpretationService {
             InterpretationTrace trace,
             InterpretationSource origin) {
         CourseEdits said = event.courseChanges().edits();
-        CourseTargets.Found found = new CourseTargets(targets, courses)
-                .find(request.userId(), event.targetReference(), request.fixedTarget());
+        CourseTargets.Found found = new CourseTargets(targets, courses).find(request.userId(), event.targetReference());
         ScheduleTargetResolution target = found.target();
         CourseEdits edits;
         ProposalReviewReason reason;
@@ -1017,9 +938,8 @@ public class ScheduleInterpretationService {
                 ProposalReview review = reviewPolicy.review(
                         request.userId(), origin, ProposalType.EDIT_COURSE, event.confidence(), request.connectionId());
                 reason = review.reason();
-                // 변경과 같다 — 분석이 연 일정, 반복 계열, 다른 사람에게 닿는 여정은 자동으로 반영하지 않는다.
-                if (!review.requiresConfirmation()
-                        && (request.fixedTarget() != null || target.recurring() || target.reachesOthers())) {
+                // 변경과 같다 — 반복 계열, 다른 사람에게 닿는 여정은 자동으로 반영하지 않는다.
+                if (!review.requiresConfirmation() && (target.recurring() || target.reachesOthers())) {
                     reason = ProposalReviewReason.AUTOMATION_MODE;
                 }
             }

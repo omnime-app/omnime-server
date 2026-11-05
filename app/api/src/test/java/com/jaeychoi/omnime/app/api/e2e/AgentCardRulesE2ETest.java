@@ -91,33 +91,6 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
-    @DisplayName("모임 수 한도에 닿았으면 모임 만들기 카드를 만들지 않는다")
-    void noCreateTeamCardAtTheTeamLimit() {
-        for (int i = 0; i < 5; i++) {
-            createTeam(alice, "E2E한도" + i);
-        }
-        teamTurn(alice, "모임 하나 더 만들어 줘", call("propose_create_team", "{\"name\":\"E2E여섯째\"}"));
-
-        assertThat(model.everythingSent()).contains("TEAM_LIMIT");
-        assertThat(pendingCards(alice)).isZero();
-    }
-
-    @Test
-    @DisplayName("끝난 모임은 정보 바꾸기·초대 카드를 만들지 않는다")
-    void anEndedGroupGetsNoEditOrInviteCard() {
-        UUID team = createTeam(alice, "E2E끝난");
-        jdbc.update("UPDATE teams SET status = 'ARCHIVED', archived_at = now() WHERE id = ?", team);
-        teamTurn(
-                alice,
-                "E2E끝난 이름 바꾸고 초대 링크 줘",
-                call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E새이름\"}"),
-                call("propose_team_invite", "{\"team\":\"t1\"}"));
-
-        assertThat(model.everythingSent()).contains("GROUP_NOT_ACTIVE");
-        assertThat(pendingCards(alice)).isZero();
-    }
-
-    @Test
     @DisplayName("일정 조율은 28일을 넘으면, 남이 연 조율이 있으면 새로 열지 않는다 — 열린 조율은 답하라고 돌려준다")
     void aTimePollFollowsThePollRulesBeforeItIsOffered() {
         UUID team = createTeam(bob, "E2E조율규칙");
@@ -156,9 +129,8 @@ class AgentCardRulesE2ETest {
     }
 
     @Test
-    @DisplayName("메모 길이 한도·공유 중이 아닌 멈추기·이미 해낸 날의 완료는 카드를 만들지 않는다")
+    @DisplayName("이미 해낸 날의 완료는 카드를 만들지 않는다")
     void scheduleCardsThatWouldFailAreNotOffered() {
-        String long1 = "가".repeat(501);
         UUID todo = createCategory(alice, "E2E할일규칙", "TODO");
         String report = createSchedule(alice, "E2E 규칙 보고서", todo);
         HttpHeaders headers = bearer(alice);
@@ -172,18 +144,12 @@ class AgentCardRulesE2ETest {
                 .isTrue();
         model.then(request -> calls(call("ask_schedule", "{\"task\":\"정리해 줘\"}")))
                 .then(request -> calls(call("list_schedules", "{\"from\":\"2026-11-04\",\"to\":\"2026-11-04\"}")))
-                .then(request -> calls(
-                        call("propose_memo", "{\"text\":\"" + long1 + "\"}"),
-                        call("propose_share", "{\"action\":\"STOP\",\"schedule\":\"s1\"}"),
-                        call("propose_complete", "{\"schedule\":\"s1\",\"date\":\"2026-11-04\"}")))
+                .then(request -> calls(call("propose_complete", "{\"schedule\":\"s1\",\"date\":\"2026-11-04\"}")))
                 .then(request -> AgentModelReply.answer("못 함"))
                 .then(request -> AgentModelReply.answer("할 수 없었어요."));
         runInterpretationJob.run(UUID.fromString(submit(alice, "정리해 줘")));
 
-        assertThat(model.everythingSent())
-                .contains("MEMO_LENGTH_LIMIT")
-                .contains("NOT_SHARING")
-                .contains("ALREADY_DONE_THAT_DAY");
+        assertThat(model.everythingSent()).contains("ALREADY_DONE_THAT_DAY");
         assertThat(pendingCards(alice)).isZero();
     }
 
@@ -259,11 +225,21 @@ class AgentCardRulesE2ETest {
     @DisplayName("같은 대상의 새 카드가 앞 카드를 닫고, 다시 눌러도 안 될 까닭으로 막힌 카드는 서버가 닫는다")
     void aNewerCardClosesTheOlderOneAndALastingFailureClosesTheCard() throws Exception {
         UUID team = createTeam(alice, "E2E갈음");
-        teamTurn(alice, "이름 E2E러닝으로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E러닝\"}"));
+        teamTurn(
+                alice,
+                "회식 시간 맞춰 보자",
+                call(
+                        "propose_time_poll",
+                        "{\"team\":\"t1\",\"title\":\"E2E 회식\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}"));
         UUID first = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'time_poll'", UUID.class, alice);
         model.reset();
-        teamTurn(alice, "아니 E2E러닝크루로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E러닝크루\"}"));
+        teamTurn(
+                alice,
+                "아니 송년회로",
+                call(
+                        "propose_time_poll",
+                        "{\"team\":\"t1\",\"title\":\"E2E 송년회\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}"));
 
         assertThat(jdbc.queryForMap("SELECT status, closed_reason FROM ai_pending_actions WHERE id = ?", first))
                 .containsEntry("status", "DECLINED")
@@ -279,13 +255,12 @@ class AgentCardRulesE2ETest {
         jdbc.update("UPDATE teams SET status = 'ARCHIVED', archived_at = now() WHERE id = ?", team);
         ResponseEntity<String> refused = post("/v1/ai-actions/" + second + "/confirm", alice, "");
 
-        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.GONE);
-        assertThat(refused.getBody()).contains("끝난 모임이에요.");
-        assertThat(jdbc.queryForMap(
-                        "SELECT status, closed_reason, closed_message FROM ai_pending_actions WHERE id = ?", second))
+        assertThat(refused.getStatusCode().is4xxClientError())
+                .as(refused.getBody())
+                .isTrue();
+        assertThat(jdbc.queryForMap("SELECT status, closed_reason FROM ai_pending_actions WHERE id = ?", second))
                 .containsEntry("status", "DECLINED")
-                .containsEntry("closed_reason", "CANNOT_SUCCEED")
-                .containsEntry("closed_message", "끝난 모임이에요.");
+                .containsEntry("closed_reason", "CANNOT_SUCCEED");
     }
 
     @Test
@@ -328,9 +303,14 @@ class AgentCardRulesE2ETest {
     @DisplayName("기다리는 확인 카드는 말로 닫는다 — 닫은 턴에 남는다")
     void aWaitingConfirmCardIsDismissedInWords() throws Exception {
         createTeam(alice, "E2E닫기");
-        teamTurn(alice, "이름 E2E닫힘으로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E닫힘\"}"));
+        teamTurn(
+                alice,
+                "회식 시간 맞춰 보자",
+                call(
+                        "propose_time_poll",
+                        "{\"team\":\"t1\",\"title\":\"E2E 닫힘\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}"));
         UUID card = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'time_poll'", UUID.class, alice);
         model.reset();
         model.then(request -> calls(call("ask_team", "{\"task\":\"a1 그거 하지 마\"}")))
                 .then(request -> calls(call("dismiss_card", "{\"card\":\"a1\"}")))
@@ -351,9 +331,14 @@ class AgentCardRulesE2ETest {
     @DisplayName("카드의 [수정하기] 화면에서 저장하면 DONE_IN_APP으로 닫힌다 — 주인만, 기다릴 때만, Omni는 한 것으로 읽는다")
     void aCardSavedInTheAppScreenClosesAsDoneInApp() throws Exception {
         createTeam(alice, "E2E앱저장");
-        teamTurn(alice, "이름 E2E앱에서로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E앱에서\"}"));
+        teamTurn(
+                alice,
+                "회식 시간 맞춰 보자",
+                call(
+                        "propose_time_poll",
+                        "{\"team\":\"t1\",\"title\":\"E2E 앱에서\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}"));
         UUID card = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'time_poll'", UUID.class, alice);
 
         assertThat(post("/v1/ai-actions/" + card + "/done-in-app", bob, "").getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
@@ -365,7 +350,6 @@ class AgentCardRulesE2ETest {
         var body = json.readTree(closed.getBody());
         assertThat(body.path("status").asText()).isEqualTo("DECLINED");
         assertThat(body.path("closedReason").asText()).isEqualTo("DONE_IN_APP");
-        assertThat(get("/v1/teams/" + teams.getFirst(), alice).getBody()).contains("E2E앱저장");
         assertThat(json.readTree(get("/v1/ai-conversation", alice).getBody())
                         .path("content")
                         .toString())
@@ -391,9 +375,14 @@ class AgentCardRulesE2ETest {
     @DisplayName("거절한 카드는 DONE_IN_APP으로 닫을 수 없다")
     void aDeclinedCardCannotBeClosedAsDoneInApp() {
         createTeam(alice, "E2E거절후");
-        teamTurn(alice, "이름 E2E거절로", call("propose_edit_team", "{\"team\":\"t1\",\"name\":\"E2E거절\"}"));
+        teamTurn(
+                alice,
+                "회식 시간 맞춰 보자",
+                call(
+                        "propose_time_poll",
+                        "{\"team\":\"t1\",\"title\":\"E2E 거절\",\"window_start\":\"18:00\",\"window_end\":\"22:00\"}"));
         UUID card = jdbc.queryForObject(
-                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'edit_team'", UUID.class, alice);
+                "SELECT id FROM ai_pending_actions WHERE user_id = ? AND kind = 'time_poll'", UUID.class, alice);
         assertThat(post("/v1/ai-actions/" + card + "/decline", alice, "").getStatusCode())
                 .isEqualTo(HttpStatus.NO_CONTENT);
 
