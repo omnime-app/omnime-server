@@ -50,18 +50,20 @@ RUN mkdir -p /var/log/omnime && chown omnime /var/log/omnime
 USER omnime
 EXPOSE 8080
 
-# **힙은 512MB로 못 박는다.** 비율(MaxRAMPercentage=60)로 두었더니 컨테이너에 한도가 없어 VM 전체
+# **힙은 1GB로 못 박는다**(2026-11-06, 512MB → 1GB). 비율(MaxRAMPercentage=60)로 두었더니 컨테이너에 한도가 없어 VM 전체
 # 1.96GB의 60%인 1178MB가 상한이 됐다. 임베딩 모델은 힙 밖(onnxruntime 네이티브 메모리, -Xmx가 세지
 # 않는다)에서 600MB 남짓을 쓰므로, 힙이 상한까지 크면 둘이 합쳐 VM을 넘고 스왑으로 밀려난다.
 # 2026-10-23 배포 뒤 하루 기록: GC 뒤 남는 힙 약 100MB, 비우기 직전 최대 285MB — 512MB면 두 배 가까운 여유다.
-# VM 사양을 바꾸면 이 값도 다시 본다.
+# VM 사양을 바꾸면 이 값도 다시 본다. 2026-11-01에 VM을 e2-medium(4GB)으로 올린 뒤 GCP 지표로 약 1.6GB를 쓴다 —
+# 힙을 1GB까지 채워도 2.1GB 안팎이고, 나머지는 임베딩 모델을 처음 읽을 때의 순간 증가와 OS 몫이다. 1.5GB 이상은
+# 그 여유가 줄어 두지 않는다. 관리자 화면이 가끔 느린 원인 후보라 올린다(확정된 원인은 아니다 — gc.log로 확인한다).
 #
 # ExitOnOutOfMemoryError를 켜는 이유는, 힙이 모자란 JVM은 살아 있어도 아무 일을 못 하면서 헬스체크만
 # 통과하기 때문이다. 죽어야 다시 뜬다.
 #
 # **GC 기록을 늘 남긴다.** 2026-10-22 배포 직후 앱이 57초 멈췄는데 GC 정지였는지 증명할 기록이 없었다. 멈춤의
 # 길이와 GC 뒤에 남는 힙(힙 상한을 정할 근거)이 여기 남는다. 10MB 다섯 개를 돌려 쓴다.
-ENV JAVA_OPTS="-Xmx512m -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Xlog:gc*,safepoint:file=/var/log/omnime/gc.log:time,uptime,level,tags:filecount=5,filesize=10m"
+ENV JAVA_OPTS="-Xmx1g -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -Xlog:gc*,safepoint:file=/var/log/omnime/gc.log:time,uptime,level,tags:filecount=5,filesize=10m"
 
 # **liveness를 본다. 통합 health가 아니다.** 통합 쪽에는 DB와 Redis가 들어 있어서, Postgres가 잠깐
 # 흔들리면 멀쩡한 앱이 unhealthy가 되고 재시작 정책에 따라 죽는다. DB가 돌아오지 않은 채로 재시작해
