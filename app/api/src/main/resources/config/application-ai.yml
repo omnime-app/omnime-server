@@ -42,13 +42,9 @@ ai:
     # 턴 기록(agent_turns)은 대화와 같은 기간, 그 안의 도구 호출 줄(agent_tool_calls)은 이만큼만 둔다 — 느린 도구·거절을 볼 만큼.
     tool-call-retention: ${AI_CONVERSATION_TOOL_CALL_RETENTION:7d}
     retention-sweep: ${AI_CONVERSATION_RETENTION_SWEEP:6h}
-  # 확인 카드(모임 만들기·지우기 등)를 누를 수 있는 시간. 지나면 없는 것과 같다 — 어제 대화의 "모임 지워 줘"를 오늘 실수로 누르지 않게.
+  # 확인 카드(일정 조율 열기·완료 체크 등)를 누를 수 있는 시간. 지나면 없는 것과 같다 — 어제 대화의 카드를 오늘 실수로 누르지 않게.
   action:
     ttl: ${AI_ACTION_TTL:24h}
-  # Omni 근무표 만들기 세션(기획 2026-10-30 근무표 서버 설계 7-2절) — 대화 한 줄기에 하나, Redis에 든다. 마지막으로 고친 때부터 이만큼 지나면
-  # 지운다(세션 한 번이 하루를 넘기지 않게, 확인 카드의 수명과 같다).
-  roster-session:
-    ttl: 24h
   # 에이전트마다 모델 목록·답 길이·추론 수준(주 제공자 OpenRouter에만, 앞이 1순위). 2026-10-27 실측(18문항×3, study/2026-10-27/
   # agent-model-bench-results): gpt-6-luna 54/54·요청 하나 0.58원(Jev 앞문이면 0.38원), claude-haiku-5.5 53/54. 지금 쓰던
   # gpt-4.1-mini는 38/54·2027-01-14 은퇴, gemini-2.5-flash-lite는 12/54. 2순위를 다른 업체로 둬 한 업체가 멈춰도 넘어간다.
@@ -69,22 +65,12 @@ ai:
       models: ${AI_SCHEDULE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_SCHEDULE_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_SCHEDULE_REASONING_EFFORT:low}
-    # 모임·분석·메신저 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
+    # 모임·메신저 에이전트는 아직 따로 재지 않았다 — 일정 에이전트와 같은 값으로 두고, 모든 에이전트를 만든 뒤 한 번에 잰다(10-27 사용자).
     team:
       models: ${AI_TEAM_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_TEAM_MAX_OUTPUT_TOKENS:8000}
       reasoning-effort: ${AI_TEAM_REASONING_EFFORT:low}
-    # 근무 에이전트(2026-10-30). 모임 에이전트와 같은 값으로 두고 에이전트를 다 만든 뒤 한 번에 잰다.
-    roster:
-      models: ${AI_ROSTER_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_ROSTER_MAX_OUTPUT_TOKENS:8000}
-      reasoning-effort: ${AI_ROSTER_REASONING_EFFORT:low}
-    # 분석·메신저는 추론을 한 칸 올린다(medium). 분석은 사람이 눌러 기다리는 일이고 메신저는 사람이 보지 않는 자동 처리라 몇 초 더 걸려도
-    # 되고, 메신저는 Jev 거르기 뒤에만 돈다. 실측으로 확인한다(10-28).
-    analyze:
-      models: ${AI_ANALYZE_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
-      max-output-tokens: ${AI_ANALYZE_MAX_OUTPUT_TOKENS:8000}
-      reasoning-effort: ${AI_ANALYZE_REASONING_EFFORT:medium}
+    # 메신저는 추론을 한 칸 올린다(medium). 사람이 보지 않는 자동 처리라 몇 초 더 걸려도 되고, Jev 거르기 뒤에만 돈다(10-28).
     messenger:
       models: ${AI_MESSENGER_MODELS:openai/gpt-6-luna,anthropic/claude-haiku-5.5}
       max-output-tokens: ${AI_MESSENGER_MAX_OUTPUT_TOKENS:8000}

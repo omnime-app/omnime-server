@@ -73,14 +73,6 @@ public record ScheduleReference(
         return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, null, scheduleId);
     }
 
-    /**
-     * 이 조건의 회차 범위({@code occurrenceScope})는 지닌 채 서버가 정한 일정 하나로 못 박은 조건. 앞 턴 번호(EARLIER)로 가리킨 말이
-     * 쓴다 — "2번 이번만 11시로"의 "이번만"은 번호가 가리킨 일정에도 그대로다.
-     */
-    public ScheduleReference fixedTo(UUID pointed) {
-        return new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, occurrenceScope, pointed);
-    }
-
     /** 서버가 대상을 정해 두었는가. 그렇다면 찾지 않는다. */
     public boolean isFixed() {
         return scheduleId != null;

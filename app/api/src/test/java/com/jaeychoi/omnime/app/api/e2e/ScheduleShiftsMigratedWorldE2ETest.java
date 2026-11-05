@@ -30,7 +30,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ShiftDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ShiftDesk;
 import com.jaeychoi.omnime.domain.schedule.deletion.RestoreSchedule;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftEnded;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAsks;

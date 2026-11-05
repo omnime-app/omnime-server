@@ -57,27 +57,20 @@
   조건부 쓰기로 상대가 된다 — 열린 OPEN_CALL을 다루는 새 길은 `targetId`가 비어 있을 수 있음을 본다. 알림은 `RosterSwapPushes`(data.type
   `roster_swap` + event, 열쇠 `team:roster-swap:{swapId}:{event}:{user}`), 마감은 `RosterRequestWorker`의 한 단계(`ExpireRosterSwaps`)다 —
   요청 상태를 바꾸는 새 길은 `RosterSwapEvents`를 부르고, 같은 순간 같은 사람에게 두 통이 가지 않게 한다.
-- **Omni 근무 에이전트**(2026-10-30, `AssistantAgents.ROSTER`): 앞문 `ROSTER`·안내 `ask_roster`로 온다. 근무표 일이 있는 사람(`RosterTurnContext`)의
-  근무 아닌 앞문 바로 가기는 확신 0.9부터이고, 안내는 지시문 끝 근무 맥락 줄(수만)로 맥락 없는 근무 말을 맡긴다(2026-10-31). 앞문은 이 대화에 근무표 만들기 세션이 열려 있으면 고쳐 말하기·이어 가기의 근무 말을 기다리는 카드의 주인보다 먼저 근무로, 내 모임 이름 + 모임 관리 말은 모임으로 보낸다(`JevTurnRouter`, 2026-11-02). 기간 말(다음 주·지난달)은 `RosterPeriod`가 편다. 판단(모임장·근무하는 사람·지난날·마감·조건·차단·이름·범위)은
-  `RosterDesk`와 같은 근무표 유스케이스가 하고 지시문은 말로 옮긴다. 바로 하는 것은 보기와 이미 보낸 내 신청 고치기(자동 모드·확신, 첫 신청은 카드)뿐, 나머지는 카드 — 카드의 `shown.open`·`shown.edit`가
-  앱 화면을 연다. 모임장이 말로 바꾼 게시본 칸은 누르면 그 칸만 게시본에 얹고 바뀐 사람에게만 알린다(`EditRosterCells` → `PublishRoster#applyEdit`) — 카드의
-  [수정하기]로 연 다듬기의 [저장]도 같은 길이다(`POST /v1/rosters/{id}/published-cells`, `EditRosterCells#applyPublished`). 보기는 기간을 말하면 끝난 게시
-  근무표까지 찾는다(`RosterDesk.Need#reachesFinished`, 바꾸는 일은 지금 근무표만).
-  근무는 일정 쪽 쓰기(지우기·바꾸기·하위 작업·코스·분석 제안)로 카드가 되지 않는다(`RosterShiftWrites`, 2026-10-31) — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기
-  카드를 가리킨다. 앱의 일정 수정·지우기도 403 `SCHEDULE_READ_ONLY`. 모델에게는 근무의 이름·시각만 가고 장소·메모는 가지 않는다(`ScheduleFields`).
-  예외는 **자기 근무의 알림만** 바꾸는 `propose_update`다(2026-10-31 사용자, `ScheduleAccess#shift`) — 다른 칸이 섞이면 `ROSTER_SHIFT`, 반영 규칙은 평소대로(카드).
+- **Omni는 일정 일만 한다**(2026-11-06 범위 줄이기): 에이전트는 안내·일정·모임(모임 일정)·메신저 넷. 모임 관리·근무표·일정 공유·메모장·앱 설정·✦ AI 분석은
+  앱 화면의 일이고 Omni에 도구가 없다 — 앞문은 `OutsideOmni`의 정해 둔 한 줄로 그 화면을 알려 주고(모델 0회), 안내·일정·모임 지시문도 같은 문장을 쓴다.
+  실행기가 없어진 종류의 카드는 없는 카드와 같고(`PendingActions`), 배포 때 기다리던 그런 카드는 마이그레이션이 닫았다. 앱의 해당 REST 화면은 그대로다.
+  근무표가 만든 근무는 일정 쪽 쓰기로 카드가 되지 않는다(`RosterShiftWrites`) — 근무표 화면을 알려 준다. 예외는 **자기 근무의 알림만** 바꾸는 `propose_update`다.
+  모델에게는 근무의 이름·시각만 가고 장소·메모는 가지 않는다(`ScheduleFields`).
 - **모든 확인 카드의 `shown.open`·`shown.edit`**(2026-10-31, 기획 서버 S): 근무 카드와 같은 꼴 `{screen, …id, prefill?}` 또는 `null`.
   만드는 자리는 `ActionCards.screen`·`edit`·`entry`이고, id는 카드를 만들 때 고른(차단 사이를 뺀) 것만 싣는다.
-- **근무표 만들기 세션**(2026-10-31, 기획 7-2절): 대화 한 줄기에 하나, Redis(`ConversationDrafts`, 잠근 봉투)에 마지막으로 고친 때부터 24시간. 단계 순서·다음
-  물음·꼭 정할 것·사전 점검은 `RosterSessionDesk`가 정하고, 세션은 매 턴 근무 지시문 끝에 붙는다(`RosterSessionPrompts` — 맡긴 실행은 앞 대화가 없다).
-  근무 규칙 저장·근무표 만들기는 늘 카드이고 앱과 같은 `SaveRosterTemplate`·`CreateRoster`(+ 신청 열기/다듬기 시작, 한 트랜잭션)를 누른 사람으로 부른다.
 - **개인 근무**(2026-10-31, PR2): 근무 종류의 시간대 `GET/PUT /v1/categories/{id}/shift-types`, 여러 날 `POST …/shift-schedules`
   (`CreateShiftSchedules`, 상한 `plans.shift.max-days-per-batch`). 일정 칸 `shift_*`(넣을 때 휴게 `shift_break_minutes`까지 복사 — 근무 시간 합계용). 연장은 일정 + 사람 단위 표 `shift_overtimes`
   (개인·모임 근무 모두, 남긴 사람만 봄 — `RecordShiftOvertime`이 주인·배정 멤버만 받는다, 끝점 `PUT/DELETE /v1/schedules/{id}/overtime`). 개인 근무는 `Schedule#personalShift`이고 모임 근무(`isShift`, roster_id)와 다르다 — 마음대로 고친다.
   **근무 종류에 놓이는 일정에는 개인 근무 칸이 있다**(2026-11-01, 400 `SHIFT_TYPE_REQUIRED`, `ShiftTypes#requireShiftType`) — 만들기·묶음·AI 받아들이기·고치기의 결과가 지난다.
   일반 만들기는 근무 종류면 막히고, 근무 종류로 옮기려면 `shiftTypeId`를 함께 보낸다. 일정이 든 종류는 성격을 근무로 바꿀 수 없다(400 `SHIFT_TYPE_CHANGE_HAS_SCHEDULES`).
   Omni의 종류 이름 맞추기(`ProposalCategoryNames`)는 근무 종류를 후보에서 뺀다. 일정을 만들거나 종류를 바꾸는 새 길은 이 문을 지난다.
-- **Omni 개인 근무는 근무 에이전트가 든다**(2026-11-01, `assistant/roster/shift`). 넣기 `propose_shifts`는 근무 종류 하나에 확인 카드 한 장(`shift_plan`,
+- **Omni 개인 근무는 일정 에이전트가 든다**(2026-11-01, 2026-11-06에 근무 에이전트에서 옮김, `assistant/shift`). 넣기 `propose_shifts`는 근무 종류 하나에 확인 카드 한 장(`shift_plan`,
   제안 표가 아니다), 누르면 `CreateShiftSchedules`로 다시 센다. 연장 `propose_shift_overtime`(`shift_overtime`)은 어느 근무인지·몇 분인지를 코드가 센다
   ("근무 끝"은 서버가 받은 때 = 요청 id의 UUIDv7 시각) — 이미 연장이 있으면 늘 카드. 근무 시간대 저장 `propose_shift_types`는 늘 카드, 합계 `get_shift_totals`(휴게는 일정에 복사된 값).
 - **근무 연장 알림**(2026-10-31): 근무 종료 알림은 `ShiftOvertimeAskWorker`(1분) → `AskShiftOvertimes`, 근무마다 한 번 — `shift_overtime_asks` 줄을 먼저 넣은

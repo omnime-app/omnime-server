@@ -203,12 +203,11 @@ class ConversationBundleTest {
         assertThat(secondShare.status()).as("대화가 돌고 있어도 공유하기는 모이지 않는다").isEqualTo(InterpretationJobStatus.PENDING);
     }
 
-    /** 메신저·분석·다시 보내기가 돌고 있어도 대화는 곧바로 간다. 셋 다 사용자가 대화로 보낸 말이 아니다. */
+    /** 메신저·다시 보내기가 돌고 있어도 대화는 곧바로 간다. 둘 다 사용자가 대화로 보낸 말이 아니다. */
     @Test
-    void doesNotWaitBehindMessengerAnalysisOrRetryJobs() {
+    void doesNotWaitBehindMessengerOrRetryJobs() {
         EnqueueInterpretation enqueue = enqueue(NOW, quota(100), 1000);
         enqueue.enqueueRoomPosts(USER_ID, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("단톡방 메시지", NOW)));
-        enqueue.enqueueAnalysis(USER_ID, UUID.randomUUID(), "메모");
         InterpretationJob original = jobs.save(InterpretationJob.userSubmitted(
                         USER_ID,
                         InterpretationEntryPoint.DIRECT,
@@ -223,19 +222,17 @@ class ConversationBundleTest {
         assertThat(job.status()).isEqualTo(InterpretationJobStatus.PENDING);
     }
 
-    /** 대화가 돌고 있어도 분석·메신저는 모이지 않고 곧바로 간다. */
+    /** 대화가 돌고 있어도 메신저는 모이지 않고 곧바로 간다. */
     @Test
-    void neverGathersAnalysisOrMessengerJobs() {
+    void neverGathersMessengerJobs() {
         send(NOW, "첫 요청");
         send(NOW, "기다리는 묶음");
         EnqueueInterpretation enqueue = enqueue(NOW, quota(100), 1000);
 
-        InterpretationJob analysis = enqueue.enqueueAnalysis(USER_ID, UUID.randomUUID(), "메모");
         InterpretationJob received = enqueue.enqueueRoomPosts(
                         USER_ID, "slack", RoomJobs.bundleOrigin(), List.of(RoomJobs.post("단톡방", NOW)))
                 .orElseThrow();
 
-        assertThat(analysis.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(received.status()).isEqualTo(InterpretationJobStatus.PENDING);
         assertThat(jobs.findWaiting(USER_ID).getFirst().messages()).hasSize(1);
     }

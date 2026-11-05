@@ -876,9 +876,8 @@ class ScheduleProposalPersistenceTest {
         ScheduleDraft draft = new ScheduleDraft(
                 "치과", null, null, null, null, null, null, null, null, category, null, null, null, null, null, -15,
                 "스케일링", "수영");
-        ScheduleReference reference = new ScheduleReference(
-                        ReferenceScope.ONE, null, null, null, null, null, OccurrenceScope.THIS)
-                .fixedTo(target);
+        ScheduleReference reference =
+                new ScheduleReference(ReferenceScope.ONE, null, null, null, null, null, OccurrenceScope.THIS, target);
         TargetSearch search = new TargetSearch(reference, Map.of());
         ScheduleProposal proposal = ScheduleProposal.pending(
                         userId,

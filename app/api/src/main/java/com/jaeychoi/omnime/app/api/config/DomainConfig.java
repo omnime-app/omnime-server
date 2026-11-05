@@ -26,17 +26,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.app.api.config.assistant.AgentInterpretationTurns;
-import com.jaeychoi.omnime.app.api.config.assistant.AnalysisDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantAgents;
 import com.jaeychoi.omnime.app.api.config.assistant.AssistantVisibility;
 import com.jaeychoi.omnime.app.api.config.assistant.AutoApply;
 import com.jaeychoi.omnime.app.api.config.assistant.ClaimedCardCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.DismissCardTool;
-import com.jaeychoi.omnime.app.api.config.assistant.EditMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.FindFreeTimeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetEditHistoryTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetScheduleTool;
-import com.jaeychoi.omnime.app.api.config.assistant.GetSettingsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTeamResponsesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetTimePollTool;
 import com.jaeychoi.omnime.app.api.config.assistant.GetUsageTool;
@@ -45,11 +42,8 @@ import com.jaeychoi.omnime.app.api.config.assistant.LastingActionFailures;
 import com.jaeychoi.omnime.app.api.config.assistant.ListDeletedSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHeldRequestsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListHolidaysTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ListJoinRequestsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ListMemosTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListOpenInvitesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListSchedulesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ListSharingTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamMembersTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
@@ -63,93 +57,36 @@ import com.jaeychoi.omnime.app.api.config.assistant.ProposeCancelTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeChangeTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCompleteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCourseTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreateTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeCreatesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeDeleteTeamTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeEditTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeInviteAnswerTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeJoinDecisionTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeLeaveScheduleTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeLeaveTeamTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoDoneTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeMemoTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposePollActionTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposePollAnswerTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeRemoveMemberTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTeamTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRestoreTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeRevisionTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeSettingsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeShareTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamApplyTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamEventTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeTeamInviteTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeTimePollTool;
-import com.jaeychoi.omnime.app.api.config.assistant.ProposeTransferOwnerTool;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentModel;
 import com.jaeychoi.omnime.app.api.config.assistant.RecordingAgentTurns;
 import com.jaeychoi.omnime.app.api.config.assistant.RegistryAgentPrompts;
 import com.jaeychoi.omnime.app.api.config.assistant.RosterShiftWrites;
 import com.jaeychoi.omnime.app.api.config.assistant.SearchSchedulesTool;
 import com.jaeychoi.omnime.app.api.config.assistant.SetTeamScheduleHiddenTool;
-import com.jaeychoi.omnime.app.api.config.assistant.SettingsDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.SettledCards;
-import com.jaeychoi.omnime.app.api.config.assistant.SeveralGroups;
-import com.jaeychoi.omnime.app.api.config.assistant.ShareDesk;
-import com.jaeychoi.omnime.app.api.config.assistant.ShareLinkCard;
-import com.jaeychoi.omnime.app.api.config.assistant.ShareRemoveCard;
-import com.jaeychoi.omnime.app.api.config.assistant.ShareRoleCard;
-import com.jaeychoi.omnime.app.api.config.assistant.ShareStopCard;
 import com.jaeychoi.omnime.app.api.config.assistant.ShowSchedulesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.SuggestCourseTool;
-import com.jaeychoi.omnime.app.api.config.assistant.SuggestEditTool;
-import com.jaeychoi.omnime.app.api.config.assistant.SuggestNewTool;
-import com.jaeychoi.omnime.app.api.config.assistant.SuggestStepsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.TeamDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.TurnPhotos;
 import com.jaeychoi.omnime.app.api.config.assistant.ViewPhotosTool;
-import com.jaeychoi.omnime.app.api.config.assistant.WriteMemoTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterDayTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterRequestsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.GetRosterStatusTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ListMyRosterSwapsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ListMyShiftsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterCandidatesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRosterSwapApprovalsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ListRostersTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ListSwapCandidatesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterActionTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskAnswerTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterAskTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterCellsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterDeadlineTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterGuestConversionTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterGuestTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterOwnerAlertTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterRequestTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapAnswerTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapDecisionTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.ProposeRosterSwapTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterContextPrompts;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterDesk;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.RosterTurnContext;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterConfirmTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterRuleConfirmTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionBackTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionCards;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionDesk;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionPrompts;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionSetTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessionStartTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.session.RosterSessions;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.GetShiftTotalsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ListShiftTypesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftOvertimeTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftTypesTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ProposeShiftsTool;
-import com.jaeychoi.omnime.app.api.config.assistant.roster.shift.ShiftDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ChoiceCards;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.GetShiftTotalsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ListShiftTypesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ProposeShiftOvertimeTool;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ProposeShiftTypesTool;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ProposeShiftsTool;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ShiftDesk;
+import com.jaeychoi.omnime.app.api.config.assistant.shift.ShiftReadTools;
 import com.jaeychoi.omnime.app.api.config.support.RoutedCaseTriager;
 import com.jaeychoi.omnime.app.api.config.support.SupportDecisions;
 import com.jaeychoi.omnime.app.api.config.support.SupportTriageAgents;
@@ -314,7 +251,6 @@ import com.jaeychoi.omnime.domain.assistant.action.PendingActionStore;
 import com.jaeychoi.omnime.domain.assistant.action.PendingActions;
 import com.jaeychoi.omnime.domain.assistant.conversation.AgentTurnStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.AnswerTurn;
-import com.jaeychoi.omnime.domain.assistant.conversation.ConversationDrafts;
 import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import com.jaeychoi.omnime.domain.assistant.conversation.OpenConversation;
 import com.jaeychoi.omnime.domain.assistant.conversation.ToolResultCompaction;
@@ -451,7 +387,6 @@ import com.jaeychoi.omnime.domain.interpretation.ai.prompt.ActivatePromptVersion
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptCatalog;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptRegistry;
 import com.jaeychoi.omnime.domain.interpretation.ai.prompt.PromptVersions;
-import com.jaeychoi.omnime.domain.interpretation.ai.split.AgentAnalysis;
 import com.jaeychoi.omnime.domain.interpretation.ai.split.RoomRelevance;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudget;
 import com.jaeychoi.omnime.domain.interpretation.ai.usage.AiCostBudgets;
@@ -789,7 +724,6 @@ import com.jaeychoi.omnime.domain.team.schedule.TeamSchedules;
 import com.jaeychoi.omnime.domain.team.view.GetTeam;
 import com.jaeychoi.omnime.domain.team.view.ListMyTeams;
 import com.jaeychoi.omnime.domain.team.view.ListTeamsBlockingWithdrawal;
-import com.jaeychoi.omnime.domain.team.view.TeamDetail;
 import com.jaeychoi.omnime.domain.theme.ColorThemeRepository;
 import com.jaeychoi.omnime.domain.theme.ListColorThemes;
 import com.jaeychoi.omnime.domain.theme.manage.ColorThemeStore;
@@ -1251,48 +1185,6 @@ public class DomainConfig {
                 .toList();
     }
 
-    /** 분석 에이전트가 쓰는 글·제안 — 규칙은 위 분석 길과 한 벌이다(같은 일정 읽기·같은 지시문 종류 단락·같은 옮기기). */
-    @Bean
-    AgentAnalysis agentAnalysis(
-            ScheduleInterpretationService scheduleInterpretationService,
-            UserTimezoneResolver interpretationTimezones,
-            ViewSchedule viewSchedule,
-            ScheduleCategoryRepository categories,
-            ListScheduleSteps listScheduleSteps,
-            ResolveUserPlan plans,
-            @Value("${interpretation.max-events}") int maxEvents,
-            @Value("${interpretation.max-steps}") int maxSteps,
-            @Value("${interpretation.max-course-stops}") int maxCourseStops,
-            PromptRegistry promptRegistry,
-            ItineraryCourses itineraryCourses,
-            TeamScheduleRecords teamScheduleRecords,
-            ScheduleMembers scheduleMembers,
-            AvailableTeams availableTeams) {
-        return new AgentAnalysis(
-                new ProposalAnalyzedSchedules(
-                        viewSchedule,
-                        categories,
-                        listScheduleSteps,
-                        new PlanScheduleStepLimit(plans),
-                        itineraryCourses,
-                        teamScheduleRecords,
-                        scheduleMembers),
-                scheduleInterpretationService,
-                interpretationTimezones,
-                promptRegistry,
-                maxEvents,
-                maxSteps,
-                maxCourseStops,
-                availableTeams);
-    }
-
-    /** 분석 요청을 받는 자리. 일정의 자리·메모 한도·해석 잡을 엮는다. */
-    @Bean
-    SubmitScheduleAnalysis submitScheduleAnalysis(
-            ViewSchedule viewSchedule, ScheduleNotes scheduleNotes, EnqueueInterpretation enqueueInterpretation) {
-        return new SubmitScheduleAnalysis(viewSchedule, scheduleNotes, enqueueInterpretation);
-    }
-
     /**
      * {@code domain:interpretation}과 {@code domain:asset}을 엮는 또 하나의 지점 — 이쪽은 읽는 방향이다.
      * 제안은 자산 id만 들고 있고, 보여 줄 메타데이터는 자산 쪽에 있다.
@@ -1303,13 +1195,12 @@ public class DomainConfig {
         return new InterpretationProvenanceLookup(proposals, assets);
     }
 
-    /** 요청을 에이전트가 답한다 — AI 대화·분석·메신저 묶음. */
+    /** 요청을 에이전트가 답한다 — AI 대화·메신저 묶음. */
     @Bean
     AssistantTurns assistantTurns(
             AnswerTurn answerTurn,
             ScheduleProposalRepository scheduleProposalRepository,
             UserTimezoneResolver interpretationTimezones,
-            AgentAnalysis agentAnalysis,
             RoomRelevance roomRelevance,
             ClaimRoomBundles claimRoomBundles,
             InterpretationImageResolver images,
@@ -1318,7 +1209,6 @@ public class DomainConfig {
                 answerTurn,
                 scheduleProposalRepository,
                 interpretationTimezones,
-                agentAnalysis,
                 roomRelevance,
                 new RoomBundleContextLookup(claimRoomBundles),
                 images,
@@ -5587,14 +5477,14 @@ public class DomainConfig {
                 agentRosterShiftWrites);
     }
 
-    // 근무는 일정 쪽 쓰기 도구로 다루지 않는다 — 멤버는 근무 바꾸기, 모임장은 칸 바꾸기 카드로 가리킨다.
+    // 근무표가 만든 근무는 일정 쪽 쓰기 도구로 다루지 않는다 — 근무표 화면을 알려 준다.
     @Bean
-    RosterShiftWrites agentRosterShiftWrites(ViewSchedule viewSchedule, Rosters rosters, RosterTeams rosterTeams) {
-        return new RosterShiftWrites(viewSchedule, rosters, rosterTeams);
+    RosterShiftWrites agentRosterShiftWrites(ViewSchedule viewSchedule) {
+        return new RosterShiftWrites(viewSchedule);
     }
 
-    // 확인 카드 — 되돌리기 어렵거나 남에게 닿는 일(모임 관리)은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 관리 도구가
-    // 곧 그 카드의 실행기라 묶음은 도구를 늦게 받는다(TeamDesk → ObjectProvider).
+    // 확인 카드 — 남에게 닿거나 사람이 확인할 일은 도구가 카드만 남기고, 사람이 누르면 그 사람으로 실행한다. 카드 도구가
+    // 곧 그 카드의 실행기라 묶음은 도구를 늦게 받는다(ObjectProvider).
 
     /** 바로 한 일의 되돌리기 기한은 제안 되돌리기와 같은 값이다(interpretation.undo-window, 기본 7일). */
     @Bean
@@ -5618,100 +5508,47 @@ public class DomainConfig {
         return new AutoApply(getAutomationSettings);
     }
 
-    /** 이름으로 사람을 고르는 모임 카드의 막이 — 말에 모임이 없고 그 사람이 내가 이끄는 모임 둘 이상에 있으면 묻게 한다. */
-    @Bean
-    SeveralGroups agentSeveralGroups(ListMyTeams listMyTeams, ConversationRefs conversationRefs) {
-        return new SeveralGroups(
-                userId -> listMyTeams.list(userId).teams().stream()
-                        .filter(TeamDetail::isOwner)
-                        .map(TeamDetail::team)
-                        .toList(),
-                conversationRefs);
-    }
+    // 개인 근무(2026-11-01, 2026-11-06에 일정 에이전트로 옮김) — 모든 판단은 앱의 근무 화면과 같은 유스케이스를 누른 사람으로 부른다(같은
+    // 권한·같은 검사). 카드 도구가 곧 그 카드의 실행기라 묶음은 늦게 받는다.
 
-    // 근무 에이전트(기획 2026-10-30) — 읽기 도구는 바로, 남에게 닿는 일은 카드. 모든 판단은 앱의 근무표 화면과 같은 유스케이스를 누른 사람으로
-    // 부른다(같은 권한·같은 검사). 카드 도구가 곧 그 카드의 실행기라 묶음은 늦게 받는다.
-
+    /** 일정 에이전트가 개인 근무·연장을 다루는 자리 — 내 근무 종류와 내 근무(개인·배정된 모임 근무)를 앱과 같은 저장소에서 읽는다. */
     @Bean
-    RosterDesk agentRosterDesk(
-            ListMyTeams listMyTeams,
-            ListRosterCards listRosterCards,
+    ShiftDesk agentShiftDesk(
+            ShiftTypes shiftTypes,
+            ScheduleRepository scheduleRepository,
             Rosters rosters,
-            RosterTeams rosterTeams,
-            ScheduleMembers scheduleMembers,
-            RosterBlocks rosterBlocks,
+            ListMyTeams listMyTeams,
             UserTimezoneResolver interpretationTimezones,
             ObjectProvider<PendingActions> pendingActions,
             ObjectMapper objectMapper) {
-        return new RosterDesk(
-                userId -> listMyTeams.list(userId).teams().stream()
-                        .map(detail -> new RosterDesk.TeamLabel(
-                                detail.team().id(),
-                                detail.team().name() == null
-                                        ? ""
-                                        : detail.team().name()))
-                        .toList(),
-                listRosterCards,
+        return new ShiftDesk(
+                shiftTypes,
+                scheduleRepository,
                 rosters,
-                rosterTeams,
-                scheduleMembers::nicknamesOf,
-                rosterBlocks,
+                userId -> listMyTeams.list(userId).teams().stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                detail -> detail.team().id(),
+                                detail -> detail.team().name() == null
+                                        ? ""
+                                        : detail.team().name(),
+                                (a, b) -> a)),
                 interpretationTimezones::timezoneOf,
                 pendingActions::getObject,
-                objectMapper,
-                Clock.systemUTC());
+                objectMapper);
     }
 
-    /** 이 사람의 근무표 일(수만) — 앞문의 문턱과 안내 지시문 끝 줄(실측 10-31: 맥락 없는 근무 말 11건). */
+    /** 개인 근무 도구의 고르기 카드 — 근무 종류·근무가 둘일 때 하나만 묻는다. */
     @Bean
-    RosterTurnContext agentRosterTurnContext(
-            RosterDesk agentRosterDesk,
-            Rosters rosters,
-            RosterTeams rosterTeams,
-            RosterSwaps rosterSwaps,
-            ViewRosterSwaps viewRosterSwaps,
-            AskRosterMember askRosterMember) {
-        return new RosterTurnContext(
-                agentRosterDesk::teamsOf,
-                rosters,
-                rosterTeams,
-                rosterSwaps,
-                viewRosterSwaps,
-                askRosterMember,
-                Clock.systemUTC());
+    ChoiceCards shiftChoiceCards() {
+        return new ChoiceCards();
     }
 
-    /** 근무표 만들기 세션(기획 7-2절) — 대화 한 줄기에 하나, 마지막으로 고친 때부터 {@code ai.roster-session.ttl}(24시간) 산다. */
+    /** 내 근무 종류 보기·근무 합계 — 카드를 내지 않는 읽기 도구라 관문이 함께 든다. */
     @Bean
-    RosterSessions agentRosterSessions(
-            ConversationDrafts conversationDrafts, @Value("${ai.roster-session.ttl}") Duration rosterSessionTtl) {
-        return new RosterSessions(conversationDrafts, rosterSessionTtl);
-    }
-
-    @Bean
-    RosterSessionDesk agentRosterSessionDesk(
-            RosterDesk agentRosterDesk,
-            RosterSessions agentRosterSessions,
-            RosterTeams rosterTeams,
-            ListRosterTemplates listRosterTemplates,
-            Rosters rosters,
-            RosterHolidays rosterHolidays,
-            RosterLimits rosterLimits) {
-        return new RosterSessionDesk(
-                agentRosterDesk,
-                agentRosterSessions,
-                rosterTeams,
-                listRosterTemplates,
-                rosters,
-                rosterHolidays,
-                rosterLimits);
-    }
-
-    /** 근무 에이전트가 개인 근무·연장을 다루는 자리(2026-11-01) — 내 근무 종류와 내 근무(개인·배정된 모임 근무)를 앱과 같은 저장소에서 읽는다. */
-    @Bean
-    ShiftDesk agentShiftDesk(
-            ShiftTypes shiftTypes, ScheduleRepository scheduleRepository, Rosters rosters, RosterDesk agentRosterDesk) {
-        return new ShiftDesk(shiftTypes, scheduleRepository, rosters, agentRosterDesk);
+    ShiftReadTools agentShiftReadTools(ShiftDesk agentShiftDesk, ShiftOvertimes shiftOvertimes) {
+        return new ShiftReadTools(List.of(
+                new ListShiftTypesTool(agentShiftDesk),
+                new GetShiftTotalsTool(agentShiftDesk, shiftOvertimes, Clock.systemUTC())));
     }
 
     /** 말로 개인 근무 넣기 — 근무 종류 하나에 카드 한 장, 누르면 앱의 근무 넣기와 같은 유스케이스(개인 근무 서버 설계 8-2·8-3). */
@@ -5747,293 +5584,9 @@ public class DomainConfig {
                 agentShiftDesk, recordShiftOvertime, shiftOvertimes, agentAutoApply, Clock.systemUTC());
     }
 
-    /** 근무 에이전트의 읽기 도구와 세션 도구(카드를 내지 않는 것) — 관문이 함께 든다. */
-    @Bean
-    RosterDesk.ReadTools agentRosterReadTools(
-            RosterDesk agentRosterDesk,
-            ShiftDesk agentShiftDesk,
-            ShiftOvertimes shiftOvertimes,
-            RosterSessionDesk agentRosterSessionDesk,
-            ViewPublishedRoster viewPublishedRoster,
-            ViewRosters viewRosters,
-            CheckRoster checkRoster,
-            ViewRosterRequests viewRosterRequests,
-            SubmitRosterRequest submitRosterRequest,
-            ViewRosterSwaps viewRosterSwaps,
-            RequestRosterSwap requestRosterSwap,
-            AskRosterMember askRosterMember) {
-        return new RosterDesk.ReadTools(List.of(
-                new ListRostersTool(agentRosterDesk),
-                new ListMyShiftsTool(agentRosterDesk, viewPublishedRoster, Clock.systemUTC()),
-                new GetRosterDayTool(agentRosterDesk, viewPublishedRoster),
-                new GetRosterStatusTool(
-                        agentRosterDesk,
-                        viewRosters,
-                        checkRoster,
-                        viewRosterRequests,
-                        viewRosterSwaps,
-                        viewPublishedRoster,
-                        askRosterMember),
-                new RosterSessionStartTool(agentRosterSessionDesk),
-                new RosterSessionSetTool(agentRosterSessionDesk),
-                new RosterSessionBackTool(agentRosterSessionDesk),
-                new ListRosterCandidatesTool(agentRosterDesk, checkRoster),
-                new GetRosterRequestsTool(agentRosterDesk, viewRosterRequests, submitRosterRequest),
-                new ListMyRosterSwapsTool(agentRosterDesk, viewRosterSwaps, askRosterMember),
-                new ListRosterSwapApprovalsTool(agentRosterDesk, viewRosterSwaps),
-                new ListSwapCandidatesTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap),
-                new ListShiftTypesTool(agentShiftDesk),
-                new GetShiftTotalsTool(agentShiftDesk, shiftOvertimes, Clock.systemUTC())));
-    }
-
-    @Bean
-    RosterDesk.ChoiceCards rosterChoiceCards() {
-        return new RosterDesk.ChoiceCards();
-    }
-
-    /** 근무 현황 조각 — 보기만 하는 조각이라 끝난 것으로 남는다. */
-    @Bean
-    GetRosterStatusTool.OverviewCards rosterOverviewCards() {
-        return new GetRosterStatusTool.OverviewCards();
-    }
-
-    /** 근무표 만들기 세션의 보이는 조각 셋(적용되는 근무 규칙·근무 조건 브리핑·근무할 멤버). */
-    @Bean
-    ActionHandler rosterSessionRuleCards() {
-        return RosterSessionCards.all().get(0);
-    }
-
-    @Bean
-    ActionHandler rosterSessionBriefCards() {
-        return RosterSessionCards.all().get(1);
-    }
-
-    @Bean
-    ActionHandler rosterSessionMemberCards() {
-        return RosterSessionCards.all().get(2);
-    }
-
-    /** 근무 규칙 확인 카드(1-e) — 앱의 근무 규칙 폼과 같은 저장. */
-    @Bean
-    RosterRuleConfirmTool rosterRuleConfirmTool(
-            RosterSessionDesk agentRosterSessionDesk, SaveRosterTemplate saveRosterTemplate) {
-        return new RosterRuleConfirmTool(agentRosterSessionDesk, saveRosterTemplate);
-    }
-
-    /** 근무표 확인 카드(5) — 만들기와 신청 열기·다듬기 시작을 한 트랜잭션에. */
-    @Bean
-    RosterConfirmTool rosterConfirmTool(
-            RosterSessionDesk agentRosterSessionDesk,
-            CreateRoster createRoster,
-            CheckRoster checkRoster,
-            RosterRequestWindow rosterRequestWindow,
-            StartRosterEditing startRosterEditing,
-            PlatformTransactionManager transactionManager) {
-        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        return new RosterConfirmTool(
-                agentRosterSessionDesk,
-                createRoster,
-                checkRoster,
-                rosterRequestWindow,
-                startRosterEditing,
-                work -> transactions.execute(status -> work.get()));
-    }
-
-    @Bean
-    ProposeRosterRequestTool proposeRosterRequestTool(
-            RosterDesk agentRosterDesk, SubmitRosterRequest submitRosterRequest, AutoApply agentAutoApply) {
-        return new ProposeRosterRequestTool(agentRosterDesk, submitRosterRequest, agentAutoApply);
-    }
-
-    @Bean
-    ProposeRosterCellsTool proposeRosterCellsTool(
-            RosterDesk agentRosterDesk,
-            ViewRosters viewRosters,
-            ViewPublishedRoster viewPublishedRoster,
-            EditRosterCells editRosterCells,
-            CheckRoster checkRoster) {
-        return new ProposeRosterCellsTool(
-                agentRosterDesk, viewRosters, viewPublishedRoster, editRosterCells, checkRoster);
-    }
-
-    @Bean
-    ProposeRosterActionTool proposeRosterActionTool(
-            RosterDesk agentRosterDesk,
-            ViewRosterRequests viewRosterRequests,
-            RosterRequestWindow rosterRequestWindow,
-            StartRosterSolve startRosterSolve,
-            CheckRoster checkRoster,
-            PublishRoster publishRoster,
-            DeleteRoster deleteRoster,
-            ViewPublishedRoster viewPublishedRoster) {
-        return new ProposeRosterActionTool(
-                agentRosterDesk,
-                viewRosterRequests,
-                rosterRequestWindow,
-                startRosterSolve,
-                checkRoster,
-                publishRoster,
-                deleteRoster,
-                viewPublishedRoster,
-                Clock.systemUTC());
-    }
-
-    @Bean
-    ProposeRosterDeadlineTool proposeRosterDeadlineTool(
-            RosterDesk agentRosterDesk, ViewRosterRequests viewRosterRequests, UpdateRoster updateRoster) {
-        return new ProposeRosterDeadlineTool(agentRosterDesk, viewRosterRequests, updateRoster, Clock.systemUTC());
-    }
-
-    @Bean
-    ProposeRosterGuestTool proposeRosterGuestTool(
-            RosterDesk agentRosterDesk,
-            ViewRosters viewRosters,
-            EditRosterMembers editRosterMembers,
-            RosterLimits rosterLimits) {
-        return new ProposeRosterGuestTool(agentRosterDesk, viewRosters, editRosterMembers, rosterLimits);
-    }
-
-    @Bean
-    ProposeRosterGuestConversionTool proposeRosterGuestConversionTool(
-            RosterDesk agentRosterDesk, ViewRosters viewRosters, ConvertRosterGuest convertRosterGuest) {
-        return new ProposeRosterGuestConversionTool(agentRosterDesk, viewRosters, convertRosterGuest);
-    }
-
-    @Bean
-    ProposeRosterAskTool proposeRosterAskTool(
-            RosterDesk agentRosterDesk,
-            ViewRosters viewRosters,
-            CheckRoster checkRoster,
-            AskRosterMember askRosterMember) {
-        return new ProposeRosterAskTool(agentRosterDesk, viewRosters, checkRoster, askRosterMember);
-    }
-
-    @Bean
-    ProposeRosterSwapDecisionTool proposeRosterSwapDecisionTool(
-            RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
-        return new ProposeRosterSwapDecisionTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
-    }
-
-    @Bean
-    ProposeRosterSwapTool proposeRosterSwapTool(
-            RosterDesk agentRosterDesk, ViewPublishedRoster viewPublishedRoster, RequestRosterSwap requestRosterSwap) {
-        return new ProposeRosterSwapTool(agentRosterDesk, viewPublishedRoster, requestRosterSwap);
-    }
-
-    @Bean
-    ProposeRosterSwapAnswerTool proposeRosterSwapAnswerTool(
-            RosterDesk agentRosterDesk, ViewRosterSwaps viewRosterSwaps, AnswerRosterSwap answerRosterSwap) {
-        return new ProposeRosterSwapAnswerTool(agentRosterDesk, viewRosterSwaps, answerRosterSwap);
-    }
-
-    @Bean
-    ProposeRosterAskAnswerTool proposeRosterAskAnswerTool(RosterDesk agentRosterDesk, AskRosterMember askRosterMember) {
-        return new ProposeRosterAskAnswerTool(agentRosterDesk, askRosterMember, Clock.systemUTC());
-    }
-
-    @Bean
-    ProposeRosterOwnerAlertTool proposeRosterOwnerAlertTool(
-            RosterDesk agentRosterDesk,
-            ViewPublishedRoster viewPublishedRoster,
-            RequestRosterSwap requestRosterSwap,
-            ViewRosterSwaps viewRosterSwaps,
-            AnswerRosterSwap answerRosterSwap) {
-        return new ProposeRosterOwnerAlertTool(
-                agentRosterDesk, viewPublishedRoster, requestRosterSwap, viewRosterSwaps, answerRosterSwap);
-    }
-
     @Bean
     TeamDesk agentTeamDesk(GetTeam getTeam, ObjectProvider<PendingActions> pendingActions) {
         return new TeamDesk(getTeam, pendingActions::getObject);
-    }
-
-    @Bean
-    ProposeCreateTeamTool proposeCreateTeamTool(
-            TeamDesk agentTeamDesk,
-            ContentFilter contentFilter,
-            CreateTeam createTeam,
-            DeleteTeam deleteTeam,
-            ObjectMapper objectMapper,
-            AutoApply agentAutoApply) {
-        return new ProposeCreateTeamTool(
-                agentTeamDesk, contentFilter, createTeam, deleteTeam, objectMapper, agentAutoApply);
-    }
-
-    @Bean
-    ProposeEditTeamTool proposeEditTeamTool(
-            TeamDesk agentTeamDesk, ContentFilter contentFilter, EditTeam editTeam, ObjectMapper objectMapper) {
-        return new ProposeEditTeamTool(agentTeamDesk, contentFilter, editTeam, objectMapper);
-    }
-
-    /** Omni로 설정 바꾸기(2026-10-29) — 읽기 도구와 카드 도구가 함께 쓰는 지금 값·고를 수 있는 값. */
-    @Bean
-    SettingsDesk agentSettingsDesk(
-            GetNotificationSettings getNotificationSettings,
-            GetAutomationSettings getAutomationSettings,
-            GetUserProfile getUserProfile,
-            ListColorThemes listColorThemes) {
-        return new SettingsDesk(getNotificationSettings, getAutomationSettings, getUserProfile, listColorThemes);
-    }
-
-    @Bean
-    ProposeSettingsTool proposeSettingsTool(
-            SettingsDesk agentSettingsDesk,
-            ContentFilter contentFilter,
-            UpdateNotificationSettings updateNotificationSettings,
-            UpdateAutomationSettings updateAutomationSettings,
-            ChangeUserTimezone changeUserTimezone,
-            ChangeNickname changeNickname,
-            ObjectProvider<PendingActions> pendingActions,
-            ObjectMapper objectMapper) {
-        return new ProposeSettingsTool(
-                agentSettingsDesk,
-                contentFilter,
-                updateNotificationSettings,
-                updateAutomationSettings,
-                changeUserTimezone,
-                changeNickname,
-                pendingActions::getObject,
-                objectMapper);
-    }
-
-    @Bean
-    ProposeTeamInviteTool proposeTeamInviteTool(
-            TeamDesk agentTeamDesk,
-            GetTeamInvite getTeamInvite,
-            RenewTeamInvite renewTeamInvite,
-            TeamProperties teamProperties,
-            ObjectMapper objectMapper) {
-        return new ProposeTeamInviteTool(agentTeamDesk, getTeamInvite, renewTeamInvite, teamProperties, objectMapper);
-    }
-
-    @Bean
-    ProposeJoinDecisionTool proposeJoinDecisionTool(
-            TeamDesk agentTeamDesk,
-            ListJoinRequests listJoinRequests,
-            AcceptJoinRequest acceptJoinRequest,
-            DeclineJoinRequest declineJoinRequest,
-            ScheduleMembers scheduleMembers,
-            ObjectMapper objectMapper,
-            SeveralGroups agentSeveralGroups) {
-        return new ProposeJoinDecisionTool(
-                agentTeamDesk,
-                listJoinRequests,
-                acceptJoinRequest,
-                declineJoinRequest,
-                scheduleMembers,
-                objectMapper,
-                agentSeveralGroups);
-    }
-
-    @Bean
-    ProposeRemoveMemberTool proposeRemoveMemberTool(
-            TeamDesk agentTeamDesk,
-            AskedTeamMembers askedTeamMembers,
-            KickTeamMember kickTeamMember,
-            ObjectMapper objectMapper,
-            SeveralGroups agentSeveralGroups) {
-        return new ProposeRemoveMemberTool(
-                agentTeamDesk, askedTeamMembers, kickTeamMember, objectMapper, agentSeveralGroups);
     }
 
     @Bean
@@ -6060,31 +5613,7 @@ public class DomainConfig {
                 objectMapper);
     }
 
-    @Bean
-    ProposeDeleteTeamTool proposeDeleteTeamTool(
-            TeamDesk agentTeamDesk, DeleteTeam deleteTeam, ObjectMapper objectMapper) {
-        return new ProposeDeleteTeamTool(agentTeamDesk, deleteTeam, objectMapper);
-    }
-
-    // 메모 카드 — [메모에 넣기]와 "이 메모 말씀이세요?". 메모 얘기 없이 한 말을 짐작해 메모를 바꾸지 않고 사람이 누르게 한다.
-
-    @Bean
-    ProposeMemoTool proposeMemoTool(
-            ObjectProvider<PendingActions> pendingActions, WriteMemo writeMemo, ObjectMapper objectMapper) {
-        return new ProposeMemoTool(pendingActions::getObject, writeMemo, objectMapper);
-    }
-
-    // 카드 없이 바로 쓰는 메모 고치기 — 남의 글을 읽은 턴에는 같은 일을 하는 카드가 되어 그 카드의 실행기이기도 하다.
-    @Bean
-    EditMemoTool editMemoTool(
-            ObjectProvider<PendingActions> pendingActions,
-            GetMemo getMemo,
-            EditMemo editMemo,
-            ObjectMapper objectMapper) {
-        return new EditMemoTool(pendingActions::getObject, getMemo, editMemo, objectMapper);
-    }
-
-    // 모임 일정 숨기기 — 메모 고치기와 같이, 남의 글을 읽은 턴에는 카드가 된다.
+    // 모임 일정 숨기기 — 남의 글을 읽은 턴에는 카드가 된다.
     @Bean
     SetTeamScheduleHiddenTool setTeamScheduleHiddenTool(
             ObjectProvider<PendingActions> pendingActions,
@@ -6095,67 +5624,7 @@ public class DomainConfig {
                 pendingActions::getObject, dismissTeamSchedule, viewSchedule, objectMapper);
     }
 
-    @Bean
-    ProposeMemoDoneTool proposeMemoDoneTool(
-            ObjectProvider<PendingActions> pendingActions,
-            GetMemo getMemo,
-            DeleteMemo deleteMemo,
-            ObjectMapper objectMapper) {
-        return new ProposeMemoDoneTool(pendingActions::getObject, getMemo, deleteMemo, objectMapper);
-    }
-
-    // 개인 일정 공유 카드 — 링크 만들기·자리 바꾸기·빼기·멈추기. 앱의 공유 화면처럼 주인만 하고, 누르면 그 사람으로 실행한다.
-    // 카드 넷은 실행기이고, 모델은 propose_share 하나로 고른다.
-
-    @Bean
-    ShareDesk agentShareDesk(
-            GetScheduleSharing getScheduleSharing,
-            ViewSchedule viewSchedule,
-            BlockedPeople blockedPeople,
-            ObjectProvider<PendingActions> pendingActions) {
-        return new ShareDesk(getScheduleSharing, viewSchedule, blockedPeople, pendingActions::getObject);
-    }
-
-    @Bean
-    ShareLinkCard shareLinkCard(
-            ShareDesk agentShareDesk,
-            CreateShareLink createShareLink,
-            ViewSchedule viewSchedule,
-            ContentFilter contentFilter,
-            SharingProperties sharingProperties,
-            ObjectMapper objectMapper) {
-        return new ShareLinkCard(
-                agentShareDesk, createShareLink, viewSchedule, contentFilter, sharingProperties, objectMapper);
-    }
-
-    @Bean
-    ShareRoleCard shareRoleCard(
-            ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
-        return new ShareRoleCard(agentShareDesk, manageScheduleMembers, objectMapper);
-    }
-
-    @Bean
-    ShareRemoveCard shareRemoveCard(
-            ShareDesk agentShareDesk, ManageScheduleMembers manageScheduleMembers, ObjectMapper objectMapper) {
-        return new ShareRemoveCard(agentShareDesk, manageScheduleMembers, objectMapper);
-    }
-
-    @Bean
-    ShareStopCard shareStopCard(ShareDesk agentShareDesk, StopSharing stopSharing, ObjectMapper objectMapper) {
-        return new ShareStopCard(agentShareDesk, stopSharing, objectMapper);
-    }
-
-    /** 모델이 보는 공유 도구는 이것 하나다(2026-10-31 역할 점검 Q2) — 고른 일은 위 카드가 맡고, 카드 종류와 실행은 그대로다. */
-    @Bean
-    ProposeShareTool proposeShareTool(
-            ShareLinkCard shareLinkCard,
-            ShareRoleCard shareRoleCard,
-            ShareRemoveCard shareRemoveCard,
-            ShareStopCard shareStopCard) {
-        return new ProposeShareTool(shareLinkCard, shareRoleCard, shareRemoveCard, shareStopCard);
-    }
-
-    // 일정 카드 — 완료 체크·지운 일정 되살리기·공유받은 일정 나가기. 앱의 같은 버튼과 같은 유스케이스를 누른 사람으로 부른다.
+    // 일정 카드 — 완료 체크·지운 일정 되살리기. 앱의 같은 버튼과 같은 유스케이스를 누른 사람으로 부른다.
 
     @Bean
     ProposeCompleteTool proposeCompleteTool(
@@ -6209,18 +5678,7 @@ public class DomainConfig {
         return new ListDeletedSchedules(deletedSchedules, Clock.systemUTC());
     }
 
-    @Bean
-    ProposeLeaveScheduleTool proposeLeaveScheduleTool(
-            ObjectProvider<PendingActions> pendingActions,
-            ViewSchedule viewSchedule,
-            DeleteOrLeaveSchedule deleteOrLeaveSchedule,
-            ObjectMapper objectMapper) {
-        return new ProposeLeaveScheduleTool(
-                pendingActions::getObject, viewSchedule, deleteOrLeaveSchedule, objectMapper);
-    }
-
-    // 모임 카드 — 일정 조율 답·관리, 모임 일정 참여 신청·신청 답, 모임 나가기·모임장 넘기기·되살리기. 남에게 알림이 가거나 되돌리기 어려운
-    // 일이라 사람이 누른다.
+    // 모임 카드 — 일정 조율 답·관리, 모임 일정 참여 신청·신청 답. 남에게 알림이 가는 일이라 사람이 누른다.
 
     @Bean
     PollDesk agentPollDesk(ViewTimePoll viewTimePoll, UserTimezoneResolver interpretationTimezones) {
@@ -6288,29 +5746,6 @@ public class DomainConfig {
                 objectMapper);
     }
 
-    @Bean
-    ProposeLeaveTeamTool proposeLeaveTeamTool(
-            TeamDesk agentTeamDesk, PreviewLeaveTeam previewLeaveTeam, LeaveTeam leaveTeam, ObjectMapper objectMapper) {
-        return new ProposeLeaveTeamTool(agentTeamDesk, previewLeaveTeam, leaveTeam, objectMapper);
-    }
-
-    @Bean
-    ProposeTransferOwnerTool proposeTransferOwnerTool(
-            TeamDesk agentTeamDesk,
-            AskedTeamMembers askedTeamMembers,
-            TransferTeamOwnership transferTeamOwnership,
-            ObjectMapper objectMapper,
-            SeveralGroups agentSeveralGroups) {
-        return new ProposeTransferOwnerTool(
-                agentTeamDesk, askedTeamMembers, transferTeamOwnership, objectMapper, agentSeveralGroups);
-    }
-
-    @Bean
-    ProposeRestoreTeamTool proposeRestoreTeamTool(
-            TeamDesk agentTeamDesk, RestoreTeam restoreTeam, ObjectMapper objectMapper) {
-        return new ProposeRestoreTeamTool(agentTeamDesk, restoreTeam, objectMapper);
-    }
-
     /** 에이전트마다 모델 설정(ai.agents)이 있어야 기동한다 — 빠진 에이전트가 제공자의 다른 모델로 말없이 돌던 길을 지웠다(2026-10-28). */
     @Bean
     AgentCatalog agentCatalog(AiProperties aiProperties) {
@@ -6330,8 +5765,6 @@ public class DomainConfig {
                 AssistantAgents.GUIDE_READ_ONLY,
                 AssistantAgents.SCHEDULE,
                 AssistantAgents.TEAM,
-                AssistantAgents.ROSTER,
-                AssistantAgents.ANALYZE,
                 AssistantAgents.MESSENGER);
     }
 
@@ -6348,27 +5781,17 @@ public class DomainConfig {
             ScheduleProposalRepository scheduleProposalRepository,
             ConversationRefs conversationRefs,
             ProposalDesk agentProposalDesk,
-            RosterShiftWrites agentRosterShiftWrites,
             OpenInvites openInvites,
             AvailableTeams availableTeams,
             ScheduleInterpretationService scheduleInterpretationService,
             UserTimezoneResolver interpretationTimezones,
             ObjectMapper objectMapper,
             ObjectProvider<AgentRunner> agentRunner,
-            TeamDesk agentTeamDesk,
-            ListJoinRequests listJoinRequests,
             ScheduleMembers scheduleMembers,
             PendingActionStore pendingActionStore,
             List<ActionHandler> actionHandlers,
             InterpretationJobRepository interpretationJobRepository,
-            AgentAnalysis agentAnalysis,
             RejectScheduleProposal rejectScheduleProposal,
-            ListMemos listMemos,
-            WriteMemo writeMemo,
-            GetMemo getMemo,
-            ShareDesk agentShareDesk,
-            ProposeShareTool proposeShareTool,
-            ProposeMemoTool proposeMemoTool,
             InterpretationQuota interpretationQuota,
             HeldInterpretations heldInterpretations,
             ListScheduleEditHistory listScheduleEditHistory,
@@ -6384,12 +5807,8 @@ public class DomainConfig {
             CalendarViewLookup calendarViewLookup,
             CalendarViewRepository calendarViews,
             ScheduleRepository scheduleRepository,
-            SettingsDesk agentSettingsDesk,
             ResolveScheduleAccess resolveScheduleAccess,
-            RosterDesk.ReadTools agentRosterReadTools,
-            Rosters rosters,
-            RosterTeams rosterTeams,
-            ViewRosterSwaps viewRosterSwaps,
+            ShiftReadTools agentShiftReadTools,
             ShiftTypes shiftTypes,
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
@@ -6434,13 +5853,8 @@ public class DomainConfig {
                 new ProposeInviteAnswerTool(openInvites, scheduleInterpretationService, interpretationTimezones),
                 new DismissCardTool(rejectScheduleProposal, settledCards, pendingActions::getObject),
                 new ShowSchedulesTool(calendarViewLookup, calendarViews, interpretationTimezones, scheduleMembers),
-                new ListMemosTool(listMemos, interpretationTimezones),
-                new WriteMemoTool(writeMemo, proposeMemoTool),
-                new ListSharingTool(agentShareDesk),
-                proposeShareTool,
                 new ProposeCourseTool(agentProposalDesk, objectMapper),
                 new GetUsageTool(interpretationQuota, interpretationTimezones),
-                new GetSettingsTool(agentSettingsDesk),
                 new GetEditHistoryTool(
                         listScheduleEditHistory, scheduleMembers, blockedPeople, interpretationTimezones),
                 new ListHeldRequestsTool(heldInterpretations, interpretationTimezones),
@@ -6457,31 +5871,15 @@ public class DomainConfig {
                         agentRunner::getObject,
                         conversationRefs),
                 new AskAgentTool(
-                        AssistantAgents.ROSTER,
-                        "Hand roster and shift work (근무표: shifts, requests, changing cells, publishing, shift swaps;"
-                                + " the user's own shifts: putting them on the calendar, overtime, hour totals) to the"
-                                + " roster agent. It finds the roster and people, answers or makes cards, then reports"
-                                + " back in one line.",
-                        "근무 일 맡기는 중",
-                        agentRunner::getObject,
-                        conversationRefs),
-                new AskAgentTool(
                         AssistantAgents.SCHEDULE,
-                        "Hand a task that adds, changes, cancels or adds sub-tasks, a memo, or sharing a schedule to the "
-                                + "schedule agent. "
+                        "Hand a task that adds, changes, cancels or adds sub-tasks to a schedule, or puts the user's own "
+                                + "shifts or overtime on the calendar, to the schedule agent. "
                                 + "It looks up the right schedule and makes proposals, then reports back in one line.",
                         "일정 맡기는 중",
                         agentRunner::getObject,
                         conversationRefs)));
-        tools.add(new ListJoinRequestsTool(agentTeamDesk, listJoinRequests, scheduleMembers));
-        tools.addAll(agentRosterReadTools.tools());
-        AnalysisDesk analysisDesk = new AnalysisDesk(
-                interpretationJobRepository, agentAnalysis, agentRosterShiftWrites, interpretationTimezones);
-        tools.add(new SuggestStepsTool(analysisDesk, objectMapper));
-        tools.add(new SuggestNewTool(analysisDesk, interpretationTimezones, objectMapper));
-        tools.add(new SuggestEditTool(analysisDesk, interpretationTimezones, objectMapper));
-        tools.add(new SuggestCourseTool(analysisDesk, objectMapper));
-        // 확인 카드를 남기는 관리 도구는 카드의 실행기이기도 하다 — 빈 하나가 두 자리에 든다.
+        tools.addAll(agentShiftReadTools.tools());
+        // 확인 카드를 남기는 카드 도구는 카드의 실행기이기도 하다 — 빈 하나가 두 자리에 든다.
         actionHandlers.stream()
                 .filter(AgentTool.class::isInstance)
                 .map(AgentTool.class::cast)
@@ -6494,13 +5892,9 @@ public class DomainConfig {
                         teamDirectory,
                         scheduleProposalRepository,
                         pendingActionStore,
-                        getMemo,
                         interpretationJobRepository,
                         agentPollDesk,
                         deletedSchedules,
-                        rosters,
-                        rosterTeams,
-                        viewRosterSwaps,
                         shiftTypes),
                 new LoggedToolCalls(),
                 objectMapper,
@@ -6515,21 +5909,11 @@ public class DomainConfig {
             RegistryAgentPrompts agentPrompts,
             ToolGate agentToolGate,
             InterpretationEventPublisher interpretationEventPublisher,
-            AgentCatalog agentCatalog,
-            RosterSessionDesk agentRosterSessionDesk,
-            RosterTurnContext agentRosterTurnContext,
-            UserTimezoneResolver interpretationTimezones) {
+            AgentCatalog agentCatalog) {
         return new AgentRunner(
                 new RecordingAgentModel(agentModel, aiUsageLedger, agentPrompts, agentCatalog, Clock.systemUTC()),
                 agentToolGate,
-                // 근무 에이전트는 매 턴 이 대화의 근무표 만들기 세션을, 안내는 이 사람의 근무표 일(수만)을 지시문 끝에 받는다.
-                new RosterContextPrompts(
-                        new RosterSessionPrompts(
-                                agentPrompts,
-                                agentRosterSessionDesk,
-                                context -> interpretationTimezones.timezoneOf(
-                                        context.principal().userId())),
-                        agentRosterTurnContext),
+                agentPrompts,
                 (context, label) -> context.requestId()
                         .ifPresent(jobId -> interpretationEventPublisher.publish(
                                 InterpretationEvent.progress(context.principal().userId(), jobId, label))),
@@ -6549,9 +5933,7 @@ public class DomainConfig {
             AiUsageLedger aiUsageLedger,
             PromptRegistry promptRegistry,
             ToolGate agentToolGate,
-            RosterTurnContext agentRosterTurnContext,
-            RosterSessions agentRosterSessions,
-            RosterDesk agentRosterDesk,
+            ListMyTeams listMyTeams,
             AgentTurnStore agentTurnStore,
             RegistryAgentPrompts agentPrompts) {
         return new AnswerTurn(
@@ -6568,10 +5950,10 @@ public class DomainConfig {
                 new JevTurnRouter(
                                 new RecordingDecisionGateway(decisionGateway, aiUsageLedger, Clock.systemUTC()),
                                 promptRegistry,
-                                userId -> agentRosterTurnContext.of(userId).isPresent(),
-                                agentRosterSessions::openIn,
-                                userId -> agentRosterDesk.teamsOf(userId).stream()
-                                        .map(RosterDesk.TeamLabel::name)
+                                userId -> listMyTeams.list(userId).teams().stream()
+                                        .map(detail -> detail.team().name() == null
+                                                ? ""
+                                                : detail.team().name())
                                         .toList())
                         .cutBelow(cutBelow),
                 agentToolGate,
