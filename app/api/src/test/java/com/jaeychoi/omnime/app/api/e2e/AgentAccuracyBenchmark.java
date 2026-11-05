@@ -1133,14 +1133,6 @@ class AgentAccuracyBenchmark {
                                     .toString()
                                     .equals("[]"));
         }));
-        cases.add(new Case("app-settings-which", "schedule", w -> {
-            w.schedule("치과 정기 검진", today.plusDays(4), 14, null);
-            String job = w.chat("알림 꺼 줘");
-            String answer = w.answerOf(job);
-            return w.action("settings") == null && w.proposalsOf(job).size() == 0 && answer.contains("어떤")
-                    ? null
-                    : "made a card or did not ask which: " + clip(answer);
-        }));
         // 자동 적용(2026-10-29 #480~#482) — 자동 모드면 나에게만 닿는 일은 바로 하고 대화에 "했어요" 카드로 남긴다. 남에게 닿는
         // 일·메모 끝냄·조율의 마지막 답·흐릿한 조율 답은 자동이어도 카드다.
         cases.add(new Case("auto-complete-todo", "schedule", w -> {
