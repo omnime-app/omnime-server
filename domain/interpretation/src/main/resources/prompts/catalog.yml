@@ -30,8 +30,9 @@ prompts:
   #         (안내가 사진을 거르며 전체 행사를 계속 뺐다, 긴 대화 실측 11-03).
   # 11-06: Omni 범위 줄이기 — ask_roster·근무 맥락 줄·메모·설정·공유 안내를 지우고, 개인 근무는 ask_schedule로, Omni 밖 일(모임 관리·근무표·
   #        공유·메모장·설정)은 정해 둔 한 줄로. 사진과 함께 온 말이 사진에 없는 날·시각을 채우고 다르면 말이 이긴다.
+  # 11-06b: 모임에 일정 올리기는 모임 일정(ask_team)이지 모임 관리가 아니다, 개인 몫과 모임 몫이 섞이면 나눠 맡긴다(실측 11-06 cut-d-05·e-07).
   agent-guide:
-    version: agent-guide-2026-11-06
+    version: agent-guide-2026-11-06b
     schema: 1
     text: agent/guide.txt
     values: [today, zone]
@@ -48,8 +49,10 @@ prompts:
   #         모르면 8장을 다 닫았다(긴 대화 실측 11-03). 모르면 view_photos로 보고, 그래도 모르면 남긴다.
   # 11-06: Omni 범위 줄이기 — 메모·공유·나가기·설정 도구와 그 사유를 지우고, 근무 에이전트의 개인 근무(넣기·연장·합계) 줄을 옮겼다. 때 없는 일은
   #        언제 할지 묻고 날을 말하면 일정으로(Q2). Omni 밖 일은 정해 둔 한 줄. 사진과 함께 온 말이 사진을 채우거나 이긴다.
+  # 11-06b: 시각 없는 약속은 지난 것이 없으면 종일로 넣고 한 줄(결정 11-02 Q2 — 묻던 줄이 남아 있었다), 검색은 다른 낱말로도, 세부 항목은
+  #         검색에 안 걸려 다가올 할 일을 열어 본다, 모임에 올리기는 모임 관리 문장을 쓰지 않고 뺀다(실측 11-06 cut-e-06·d-02·g-02·e-07).
   agent-schedule:
-    version: agent-schedule-2026-11-06
+    version: agent-schedule-2026-11-06b
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -76,8 +79,9 @@ prompts:
   # 도구만 쓰는 안내로, 잡담은 정해 둔 한 줄로. 확신이 낮거나 여러 일이 섞이면 안내다. 실측 10-27: 요청 하나 0.58 → 0.38원, 54/54 그대로.
   # 11-01: ROSTER에 연장·퇴근과 내 근무를 달력에 넣는 말("11월 근무 넣어 줘 D D N N")을 더했다 — 개인 근무도 근무 에이전트다.
   # 11-06: Omni 범위 줄이기 — ROSTER·SETTINGS가 Omni 밖 일(정해 둔 한 줄)이 되고 GROUP_ADMIN·SHARE·MEMO를 더했다. 개인 근무는 SHIFT(일정 에이전트).
+  # 11-06b: 모임에 올리기·모임 일정의 수정 권한·일정 조율 답은 GROUP, SHARE는 내 개인 일정 공유만(실측 11-06 settings-editable·cut-d-07).
   agent-route:
-    version: agent-route-2026-11-06
+    version: agent-route-2026-11-06b
     schema: 1
     text: decide/agent-route.txt
   agent-mixed:
