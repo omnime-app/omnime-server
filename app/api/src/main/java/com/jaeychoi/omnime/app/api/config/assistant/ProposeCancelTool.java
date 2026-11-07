@@ -1,5 +1,6 @@
 package com.jaeychoi.omnime.app.api.config.assistant;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,6 +46,7 @@ public final class ProposeCancelTool implements AgentTool {
     private final ProposalDesk desk;
     private final ObjectMapper json;
     private final ResolveScheduleAccess access;
+    private final OccurrenceCheck occurrences;
 
     @Override
     public ToolSpec spec() {
@@ -68,12 +70,14 @@ public final class ProposeCancelTool implements AgentTool {
         }
         ObjectNode event =
                 json.createObjectNode().put("action", "CANCEL").put("confidence", ProposalDesk.confidenceOf(input));
-        return desk.propose(
-                context,
-                event,
-                Optional.of(schedule),
-                ProposalDesk.dayOf(input.text("occurrence_date"), "occurrence_date"),
-                input.bool("whole_series").orElse(false));
+        Optional<LocalDate> occurrence = ProposalDesk.dayOf(input.text("occurrence_date"), "occurrence_date");
+        boolean wholeSeries = input.bool("whole_series").orElse(false);
+        Optional<ToolOutput> mismatch =
+                occurrences.refusal(context, schedule, occurrence, wholeSeries, Optional.empty(), desk.zoneOf(context));
+        if (mismatch.isPresent()) {
+            return mismatch.get();
+        }
+        return desk.propose(context, event, Optional.of(schedule), occurrence, wholeSeries);
     }
 
     /** 관문이 이미 보이는 일정으로 푼 참조다. 개인 일정의 함께하는 사람은 지금처럼 제안 규칙이 가른다. */

@@ -108,6 +108,7 @@ public final class ProposeChangeTool implements AgentTool {
     private final ScheduleMembers members;
     private final ScheduleKindChanges kinds;
     private final ResolveScheduleAccess access;
+    private final OccurrenceCheck occurrences;
     private final Clock clock;
 
     @Override
@@ -169,12 +170,28 @@ public final class ProposeChangeTool implements AgentTool {
         if (changes.isEmpty()) {
             throw ToolRejectedException.invalidInput("say at least one thing to change");
         }
-        return desk.propose(
-                context,
-                event,
-                Optional.of(input.ref("schedule")),
-                ProposalDesk.dayOf(input.text("occurrence_date"), "occurrence_date"),
-                input.bool("whole_series").orElse(false));
+        Optional<LocalDate> occurrence = ProposalDesk.dayOf(input.text("occurrence_date"), "occurrence_date");
+        boolean wholeSeries = input.bool("whole_series").orElse(false);
+        Optional<ToolOutput> mismatch = occurrences.refusal(
+                context, input.ref("schedule"), occurrence, wholeSeries, movesTo(changes, zone), zone);
+        if (mismatch.isPresent()) {
+            return mismatch.get();
+        }
+        return desk.propose(context, event, Optional.of(input.ref("schedule")), occurrence, wholeSeries);
+    }
+
+    /** 이 바꾸기가 회차를 옮길 날 — 새 날({@code date}) 또는 새 시작의 날. 날을 옮기지 않으면 비었다. */
+    static Optional<LocalDate> movesTo(ObjectNode changes, ZoneId zone) {
+        if (changes.hasNonNull("date")) {
+            return Optional.of(LocalDate.parse(changes.get("date").asText()));
+        }
+        if (changes.hasNonNull("startAt")) {
+            return Optional.of(
+                    java.time.OffsetDateTime.parse(changes.get("startAt").asText())
+                            .atZoneSameInstant(zone)
+                            .toLocalDate());
+        }
+        return Optional.empty();
     }
 
     /**
