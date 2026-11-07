@@ -128,7 +128,7 @@ public final class ProposalDesk {
                     context.principal().userId(),
                     context.source().map(InterpretationSource::of).orElse(null),
                     context.principal().connectionId().orElse(null),
-                    context.turnText(),
+                    context.original(),
                     planned,
                     "agent:" + context.agentKey(),
                     "agent",
