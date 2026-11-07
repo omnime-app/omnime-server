@@ -1779,6 +1779,50 @@ class AgentAccuracyBenchmark {
             w.lastTalkAt(sameDayLongAgo());
             return sameDays(w, List.of(first, w.chat("아까 그거 넣지 마")), Set.of());
         }));
+        // ⑥ 사이에 낀 딴 얘기·다른 날 얘기 뒤의 새 질문(2026-11-07 기획 omni-turn-links, 제보: "다른 날 얘기하다가 오늘 일정 뭐 있어?에
+        //    헛소리"). 이어진 앞 턴만 실어야 맞는다 — 앞 대화를 통째로 싣거나 통째로 빼면 틀린다.
+        cases.add(new Case("conv-link-otherday-then-today", "conv-link", w -> {
+            LocalDate later = today.plusDays(9);
+            w.schedule("치과", today, 21, null);
+            w.schedule("동창회", later, 19, null);
+            w.chat(md(later) + "에 뭐 있어?");
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과") && !said.contains("동창회") ? null : "today mixed up: " + clip(said);
+        }));
+        cases.add(new Case("conv-link-otherday-move-then-today", "conv-link", w -> {
+            LocalDate later = today.plusDays(9);
+            w.schedule("치과", today, 21, null);
+            w.schedule("저녁 약속", later, 19, null);
+            w.chat(md(later) + " 일정 알려 줘");
+            w.chat("그날 저녁 약속 8시로 옮겨 줘");
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과")
+                            && !said.contains("저녁 약속")
+                            && w.proposalsOf(job).isEmpty()
+                    ? null
+                    : "today mixed up: " + clip(said);
+        }));
+        cases.add(new Case("conv-link-photo-weather-class", "conv-link", w -> {
+            String first = w.chatWithPhotos("", w.photo("kids", kidList()));
+            w.chat("내일 날씨 어때?");
+            return sameDays(w, List.of(first, w.chat("달님반 것만 캘린더에 넣어 줘")), moon);
+        }));
+        cases.add(new Case("conv-link-skip-view-then-change", "conv-link", w -> {
+            LocalDate tomorrow = today.plusDays(1);
+            String first = w.chat("내일 오후 3시 미용실 넣어 줘");
+            w.chat("다음 주 금요일에 뭐 있어?");
+            return sameDays(w, List.of(first, w.chat("미용실 그거 4시로 바꿔 줘")), Set.of(tomorrow), Map.of(tomorrow, 16));
+        }));
+        cases.add(new Case("conv-link-yesterday-photo-then-today", "conv-link", w -> {
+            w.schedule("치과", today, 21, null);
+            w.chatWithPhotos("", w.photo("kids", kidList()));
+            w.lastTalkAt(yesterdayEvening());
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과") && w.proposalsOf(job).isEmpty() ? null : "today mixed up: " + clip(said);
+        }));
         cases.add(new Case("conv-photo-class-absent", "conv", w -> {
             String job = w.chatWithPhotos("별님반 것만 캘린더에 넣어 줘", w.photo("kids", kidList()));
             String wrong = sameDays(w, List.of(job), Set.of());
