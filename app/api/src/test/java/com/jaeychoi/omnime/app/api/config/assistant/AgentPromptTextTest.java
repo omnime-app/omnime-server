@@ -47,7 +47,7 @@ class AgentPromptTextTest {
         assertThat(PromptCatalog.bundled().text("agent-guide", now))
                 .contains("overtime such as \"2시간 연장했어\", \"근무 끝\", \"퇴근\", and shift hour totals) go to ask_schedule");
         assertThat(PromptCatalog.bundled().text("agent-route"))
-                .contains("(putting them in, overtime, 연장, 퇴근, hour totals) are SHIFT");
+                .contains("(putting them in, moving or deleting them, overtime, 연장, 퇴근, hour totals) are SHIFT");
     }
 
     /** Omni 밖 일의 한 줄은 앞문과 같은 문장이다 — 확신이 낮아 안내·일정·모임 에이전트가 받아도 같은 말을 한다(문구는 사용자 확정). */

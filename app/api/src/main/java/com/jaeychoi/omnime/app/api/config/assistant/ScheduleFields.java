@@ -38,6 +38,7 @@ final class ScheduleFields {
         }
         fields.put("repeats", occurrence.schedule().recurrence() != ScheduleRecurrence.NONE);
         personalShift(fields, occurrence.schedule());
+        lunar(fields, occurrence.schedule());
         return new ToolEntity(AssistantKinds.SCHEDULE, occurrence.schedule().id(), fields);
     }
 
@@ -50,6 +51,7 @@ final class ScheduleFields {
         }
         fields.put("repeats", schedule.recurrence() != ScheduleRecurrence.NONE);
         personalShift(fields, schedule);
+        lunar(fields, schedule);
         return new ToolEntity(AssistantKinds.SCHEDULE, schedule.id(), fields);
     }
 
@@ -87,6 +89,19 @@ final class ScheduleFields {
             String name = schedule.personalShift().name();
             String code = schedule.personalShift().code();
             fields.put("shift", name == null || name.isBlank() ? code : name + "(" + code + ")");
+        }
+    }
+
+    /**
+     * 음력 일정이면 "음력 9월 21일"(윤달이면 "음력 윤4월 3일")을 싣는다 — 제목에는 음력 표시가 없어(앱 화면만 "(음력)"을 붙인다) "일요일 음력 일정
+     * 지워 줘"에 모델이 제목에서 '음력'을 찾다가 못 찾았다(2026-11-07 실사용). 내가 고른 날이라 남의 글이 아니다.
+     */
+    private static void lunar(Map<String, Object> fields, Schedule schedule) {
+        if (schedule.lunar() != null) {
+            fields.put(
+                    "lunar",
+                    "음력 " + (schedule.lunar().leap() ? "윤" : "")
+                            + schedule.lunar().month() + "월 " + schedule.lunar().day() + "일");
         }
     }
 
