@@ -127,10 +127,22 @@ public final class AnswerTurn {
             Optional<String> source,
             Optional<UUID> requestId) {
         return answer(
-                principal, zone, agentKey, said, picked, images, device, source, requestId, new TurnContinuation());
+                principal,
+                zone,
+                agentKey,
+                said,
+                said,
+                picked,
+                images,
+                device,
+                source,
+                requestId,
+                new TurnContinuation());
     }
 
     /**
+     * @param original 사람이 한 말 그대로 — 제안의 원문으로 남는다. {@code said}는 모델에게 줄 글이라 메모 줄·사진 수·이어 찾기 줄·남의 글 포장이
+     *     붙을 수 있다. 사람에게 보일 글은 이것이다
      * @param continuation 사진 이어 찾기의 기준 — 들어올 때 찾을 첫 시각을 들고, 끝나면 이번 턴이 어디까지 만들었고 더 있는지를 든다. 부르는 쪽이
      *     만들어 넘기고 턴이 끝난 뒤 읽는다
      */
@@ -139,6 +151,7 @@ public final class AnswerTurn {
             ZoneId zone,
             String agentKey,
             String said,
+            String original,
             List<Picked> picked,
             List<URI> images,
             Optional<TurnDevice> device,
@@ -154,6 +167,7 @@ public final class AnswerTurn {
                     zone,
                     agentKey,
                     said,
+                    original,
                     picked,
                     images,
                     device,
@@ -186,6 +200,7 @@ public final class AnswerTurn {
             ZoneId zone,
             String agentKey,
             String said,
+            String original,
             List<Picked> picked,
             List<URI> images,
             Optional<TurnDevice> device,
@@ -219,7 +234,7 @@ public final class AnswerTurn {
         }
         AgentDefinition agent = agents.require(route.agentKey());
         ToolContext context = ToolContext.root(principal, conversationId, agent.key())
-                .forTurn(text, source, requestId)
+                .forTurn(text, original, source, requestId)
                 .withImages(images)
                 .withDevice(device)
                 .withContinuation(continuation)

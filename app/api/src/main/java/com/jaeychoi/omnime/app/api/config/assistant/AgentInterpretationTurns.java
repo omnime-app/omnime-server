@@ -144,6 +144,7 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 zone,
                 AssistantAgents.GUIDE.key(),
                 text.toString(),
+                originalOf(messages),
                 picked,
                 photos,
                 deviceOf(job),
@@ -283,15 +284,41 @@ public final class AgentInterpretationTurns implements AssistantTurns {
                 timezones.timezoneOf(job.userId()),
                 AssistantAgents.MESSENGER.key(),
                 text,
+                originalOf(job.messages()),
                 List.of(),
                 List.of(),
+                Optional.empty(),
                 Optional.ofNullable(job.inputSource()),
-                Optional.of(job.id()));
+                Optional.of(job.id()),
+                new TurnContinuation());
         List<ScheduleProposal> made = proposalsOf(turn, job);
         if (made.isEmpty()) {
             throw new NoScheduleFoundException(InterpretationFailureReason.NOT_SCHEDULE_TALK);
         }
         return InterpretationAnswer.proposing(made);
+    }
+
+    /**
+     * 제안의 원문 — 사람이 보낸 글 그대로, 말마다 줄을 바꿔 잇는다. 글이 하나도 없으면 함께 보낸 메모의 글을 잇는다(앱 요청 기록의 인용과 같은
+     * 규칙). 모델에게 준 포장(영어 안내·시각·말한 사람·따옴표·메모 줄·사진 수·이어 찾기 줄)은 싣지 않는다 — 원문은 요청 기록과 모임 카드
+     * 인용으로 사람에게 보인다(2026-11-07: 메신저 방 제안의 인용에 "Messages from a messenger room…"이 그대로 보였다). 사진만 보낸 말은
+     * 빈 글이다 — 앱이 빈 따옴표를 그리지 않는다.
+     */
+    static String originalOf(List<InterpretationMessage> messages) {
+        List<String> typed = messages.stream()
+                .map(InterpretationMessage::text)
+                .filter(text -> text != null && !text.isBlank())
+                .map(String::strip)
+                .toList();
+        if (!typed.isEmpty()) {
+            return String.join("\n", typed);
+        }
+        return messages.stream()
+                .flatMap(message -> message.memos().stream())
+                .map(memo -> memo.text())
+                .filter(text -> text != null && !text.isBlank())
+                .map(String::strip)
+                .collect(Collectors.joining("\n"));
     }
 
     private List<SentMessage> previousOf(RoomOrigin room) {

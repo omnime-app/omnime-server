@@ -13,7 +13,11 @@ import com.jaeychoi.omnime.domain.assistant.AgentPrincipal;
  * 도구 호출 하나가 누구의 어느 대화에서 왔나. 서버가 만든다 — 모델 입력에서 오지 않는다.
  *
  * @param depth 맡기기의 깊이. 안내 에이전트가 0, 그가 맡긴 전문 에이전트가 1
- * @param turnText 이번 턴에 사람이 한 말. 제안의 원문으로 남는다(맡긴 에이전트가 받은 일 글이 아니라)
+ * @param turnText 이번 턴에 모델이 받은 사람의 말 — 고른 자리의 참조·메모 줄·사진 수 같은 표식이 붙어 있다. 도구가 "사람이 이렇게 말했나"를
+ *     볼 때 쓴다(음력·투표 답·근무 이름)
+ * @param original 이번 턴에 사람이 한 말 그대로 — 제안의 원문으로 남아 요청 기록·모임 카드 인용에 보인다. 모델에게 준 포장(영어 안내·시각·따옴표·
+ *     참조 표식)을 싣지 않는다(2026-11-07: 메신저 방 제안의 인용에 "Messages from a messenger room…"이 그대로 보였다). 맡긴 에이전트가 받은 일 글이
+ *     아니다
  * @param source 들어온 출처 값(공유하기·음성·메신저 제공자). 자동화 설정이 출처 단위라 제안이 쓴다
  * @param trail 이 실행이 만든 것
  * @param requestId 이 턴을 낳은 요청(작업) — 진행 알림이 앱의 어느 말풍선 것인지 가리킨다. 시험에는 없다
@@ -32,6 +36,7 @@ public record ToolContext(
         String agentKey,
         int depth,
         String turnText,
+        String original,
         Optional<String> source,
         RunTrail trail,
         Optional<UUID> requestId,
@@ -47,6 +52,7 @@ public record ToolContext(
         Objects.requireNonNull(conversationId, "conversationId");
         Objects.requireNonNull(agentKey, "agentKey");
         turnText = turnText == null ? "" : turnText;
+        original = original == null ? "" : original;
         source = source == null ? Optional.empty() : source;
         trail = trail == null ? new RunTrail() : trail;
         requestId = requestId == null ? Optional.empty() : requestId;
@@ -87,6 +93,7 @@ public record ToolContext(
                 agentKey,
                 0,
                 "",
+                "",
                 Optional.empty(),
                 new RunTrail(),
                 Optional.empty(),
@@ -99,13 +106,19 @@ public record ToolContext(
                 null);
     }
 
+    /** 표식 없는 말만 있는 턴(시험·메신저 아닌 짧은 길) — 모델이 받은 글이 곧 사람이 한 말이다. */
     public ToolContext forTurn(String turnText, Optional<String> source, Optional<UUID> requestId) {
+        return forTurn(turnText, turnText, source, requestId);
+    }
+
+    public ToolContext forTurn(String turnText, String original, Optional<String> source, Optional<UUID> requestId) {
         return new ToolContext(
                 principal,
                 conversationId,
                 agentKey,
                 depth,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
@@ -126,6 +139,7 @@ public record ToolContext(
                 agentKey,
                 depth,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
@@ -146,6 +160,7 @@ public record ToolContext(
                 agentKey,
                 depth,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
@@ -166,6 +181,7 @@ public record ToolContext(
                 agentKey,
                 depth,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
@@ -186,6 +202,7 @@ public record ToolContext(
                 agentKey,
                 depth,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
@@ -207,6 +224,7 @@ public record ToolContext(
                 agentKey,
                 depth,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
@@ -226,6 +244,7 @@ public record ToolContext(
                 agentKey,
                 depth + 1,
                 turnText,
+                original,
                 source,
                 trail,
                 requestId,
