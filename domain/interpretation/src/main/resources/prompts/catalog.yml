@@ -52,7 +52,7 @@ prompts:
   # 11-06b: 시각 없는 약속은 지난 것이 없으면 종일로 넣고 한 줄(결정 11-02 Q2 — 묻던 줄이 남아 있었다), 검색은 다른 낱말로도, 세부 항목은
   #         검색에 안 걸려 다가올 할 일을 열어 본다, 모임에 올리기는 모임 관리 문장을 쓰지 않고 뺀다(실측 11-06 cut-e-06·d-02·g-02·e-07).
   agent-schedule:
-    version: agent-schedule-2026-11-06b
+    version: agent-schedule-2026-11-07b
     schema: 1
     text: agent/schedule.txt
     values: [today, zone]
@@ -60,7 +60,7 @@ prompts:
   # 에이전트 말로 옮겼다.
   # 11-02: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
   agent-messenger:
-    version: agent-messenger-2026-11-02
+    version: agent-messenger-2026-11-07
     schema: 1
     text: agent/messenger.txt
     values: [today, zone]
@@ -71,7 +71,7 @@ prompts:
   # 11-02b: 음력 날은 말한 그대로("음력 9월 20일", "음력 윤6월 20일") 날 칸에 — 서버가 양력 날을 찾는다(LunarDay), 바꾸지 말고 메모에도 적지 않는다(shared/schedule-kinds).
   # 11-06: Omni 범위 줄이기 — 모임 관리 도구와 그 사유를 지우고, 모임 관리·근무표는 정해 둔 한 줄로. 사진과 함께 온 말이 사진을 채우거나 이긴다.
   agent-team:
-    version: agent-team-2026-11-06
+    version: agent-team-2026-11-07b
     schema: 1
     text: agent/team.txt
     values: [today, zone]
@@ -81,7 +81,7 @@ prompts:
   # 11-06: Omni 범위 줄이기 — ROSTER·SETTINGS가 Omni 밖 일(정해 둔 한 줄)이 되고 GROUP_ADMIN·SHARE·MEMO를 더했다. 개인 근무는 SHIFT(일정 에이전트).
   # 11-06b: 모임에 올리기·모임 일정의 수정 권한·일정 조율 답은 GROUP, SHARE는 내 개인 일정 공유만(실측 11-06 settings-editable·cut-d-07).
   agent-route:
-    version: agent-route-2026-11-06b
+    version: agent-route-2026-11-07
     schema: 1
     text: decide/agent-route.txt
   agent-mixed:

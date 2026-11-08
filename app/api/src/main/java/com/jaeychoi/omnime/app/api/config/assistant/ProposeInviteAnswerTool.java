@@ -84,7 +84,7 @@ public final class ProposeInviteAnswerTool implements AgentTool {
                 invite.get(),
                 answer.orElse(null),
                 ProposalDesk.confidenceOf(input),
-                context.turnText(),
+                context.original(),
                 "agent:" + context.agentKey(),
                 "agent");
         context.trail().produced(AssistantKinds.PROPOSAL, card.id());

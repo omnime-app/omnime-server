@@ -50,6 +50,7 @@ import com.jaeychoi.omnime.app.api.config.assistant.ListTeamsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.ListTimePollsTool;
 import com.jaeychoi.omnime.app.api.config.assistant.LoggedToolCalls;
 import com.jaeychoi.omnime.app.api.config.assistant.MessengerRooms;
+import com.jaeychoi.omnime.app.api.config.assistant.OccurrenceCheck;
 import com.jaeychoi.omnime.app.api.config.assistant.PollDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposalDesk;
 import com.jaeychoi.omnime.app.api.config.assistant.ProposeApplicationDecisionTool;
@@ -5813,10 +5814,13 @@ public class DomainConfig {
             @Value("${interpretation.max-events}") int maxSuggestions,
             @Value("${interpretation.max-course-stops}") int maxCourseStops,
             InterpretationImageResolver agentPhotoResolver,
+            ScheduleOccurrenceOverrides scheduleOccurrenceOverrides,
             Clock clock) {
         // 넣은 카드를 다시 가리키면 그 카드가 만든 일정으로 — 사람은 카드가 아니라 일정을 말한다(2026-10-28 실기기).
         SettledCards settledCards =
                 new SettledCards(scheduleProposalRepository, scheduleRepository, viewSchedule, interpretationTimezones);
+        // 반복 일정의 회차는 말한 날과 맞아야 바꾸고 지운다(2026-11-07).
+        OccurrenceCheck occurrenceCheck = new OccurrenceCheck(viewSchedule, scheduleOccurrenceOverrides, clock);
         // 새 일정 하나(메신저)와 여럿(일정 에이전트)이 같은 길이다 — 여럿은 항목마다 하나짜리를 부른다.
         ProposeCreateTool proposeCreateTool = new ProposeCreateTool(
                 agentProposalDesk,
@@ -5844,8 +5848,9 @@ public class DomainConfig {
                         scheduleMembers,
                         scheduleKindChanges,
                         resolveScheduleAccess,
+                        occurrenceCheck,
                         clock),
-                new ProposeCancelTool(agentProposalDesk, objectMapper, resolveScheduleAccess),
+                new ProposeCancelTool(agentProposalDesk, objectMapper, resolveScheduleAccess, occurrenceCheck),
                 new ProposeStepsTool(agentProposalDesk, objectMapper),
                 new ProposeRevisionTool(
                         scheduleInterpretationService, agentProposalDesk, objectMapper, settledCards, clock),

@@ -110,7 +110,7 @@ public final class ProposeRevisionTool implements AgentTool {
                     context.principal().userId(),
                     input.ref("proposal"),
                     change,
-                    context.turnText(),
+                    context.original(),
                     "agent:" + context.agentKey(),
                     "agent",
                     LunarTableFit.INSTANCE);

@@ -128,7 +128,7 @@ public final class ProposalDesk {
                     context.principal().userId(),
                     context.source().map(InterpretationSource::of).orElse(null),
                     context.principal().connectionId().orElse(null),
-                    context.turnText(),
+                    context.original(),
                     planned,
                     "agent:" + context.agentKey(),
                     "agent",
@@ -162,6 +162,14 @@ public final class ProposalDesk {
             ScheduleFields.when(fields, draft.startAt(), null, Boolean.TRUE.equals(draft.allDay()), zone);
         }
         fields.put("type", proposal.type().name());
+        // 반복 일정의 한 회차를 가리켰으면 그 회차의 날 — 답 글이 카드와 같은 회차를 말하게(2026-11-07: 답은 "11월 3일", 카드는 11월 5일).
+        if (proposal.targetSearch() != null) {
+            proposal.targetSearch().snapshots().values().stream()
+                    .map(snapshot -> snapshot.occurrenceDate())
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .ifPresent(day -> fields.put("occurrence", day.toString()));
+        }
         fields.put("applied", proposal.status() == ProposalStatus.ACCEPTED);
         if (proposal.reviewReason() != null) {
             fields.put("waiting_because", proposal.reviewReason().name());
