@@ -24,12 +24,9 @@ ai:
     image-detail: ${OPENAI_IMAGE_DETAIL:low}
     connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     read-timeout: ${OPENAI_READ_TIMEOUT:20s}
-  # 에이전트가 앞 대화를 기억하는 범위(OpenConversation). 같은 날이거나 마지막 말에서 이 간격 안이면 같은 대화로 이어 앞 줄을 다시
-  # 보낸다. 화면의 대화 목록(최근 30일)과는 따로다 — 오래된 줄까지 보내면 비용만 는다.
+  # 에이전트 대화(OpenConversation). 시간으로 끊지 않는다 — 사람·길마다 마지막 대화를 이어 가고, 앞 줄을 실을지는 앞문(Jev)이 말과
+  # "(N hours ago)"를 함께 보고 턴마다 정한다(2026-11-09). 예전엔 같은 날·48시간 밖이면 새 대화를 열어 앞 줄이 없었다.
   conversation:
-    # 48시간(2026-11-02, Q3): 이 안이면 같은 대화로 두되, 앞 줄을 실을지는 앞문이 말을 보고 정한다(cut-below). 예전엔 같은 날·1시간이면
-    # 시간만 보고 6000자까지 다 실어, 10시간 전 조건이 상관없는 새 요청에 섞였다(기획 omni-multiturn-context).
-    continuation-gap: ${AI_CONVERSATION_CONTINUATION_GAP:48h}
     # 앞문 판정의 "앞 대화를 잇는다" 확률이 이보다 낮을 때만 앞 줄을 싣지 않는다. 잘못 끊는 쪽이 더 아파 낮게 둔다 — 실측으로 정한다(Q5).
     cut-below: ${AI_CONVERSATION_CUT_BELOW:0.3}
     # 에이전트에게 다시 보내는 앞 대화의 글자 수 상한. 사용자 말에서 시작하게 자른다(OpenConversation). 최악 비용의 한 칸이다.

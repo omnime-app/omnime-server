@@ -93,7 +93,7 @@ class JevTurnRouterTest {
     }
 
     @Test
-    void anUnsureOrFailedJudgementKeepsTheEarlierTalk() {
+    void anUnsureJudgementKeepsTheEarlierTalkButAFailureLeavesItOut() {
         assertThat(continuing(0.5)
                         .route(app, conversation, "guide", morning, "11/6 저녁 7시 팀 회식")
                         .continues())
@@ -108,22 +108,25 @@ class JevTurnRouterTest {
                     throw new IllegalStateException("decision timed out");
                 },
                 registry());
+        // 판정을 못 부르면 며칠 전 말이 확인 없이 붙지 않게 끊는다(2026-11-09, 시간으로 끊지 않기).
         assertThat(failing.route(app, conversation, "guide", morning, "11/6 회식").continues())
-                .isTrue();
+                .isFalse();
     }
 
-    /** 앞을 가리키는 말·짧은 대답은 묻지 않고 잇는다 — 판정이 끊자고 해도. */
+    /** 앞을 가리키는 말·짧은 대답도 판정에 묻는다 — 코드는 글자로 잇지 않는다(2026-11-09). 며칠 전 딴 얘기에 "그거"가 붙지 않게. */
     @Test
-    void wordsThatPointBackAlwaysKeepTheEarlierTalk() {
-        for (String text : List.of(
-                "아까 보낸 사진에서 달님반 것만 넣어 줘", "그거 4시로 바꿔 줘", "응", "오후 3시야", "해님반 것도 넣어 줘", "그중 소풍만", "아니 반 상관없이 전부")) {
+    void wordsThatPointBackAreAskedLikeAnyOtherWords() {
+        for (String text : List.of("아까 보낸 사진에서 달님반 것만 넣어 줘", "그거 4시로 바꿔 줘", "응", "오후 3시야", "그중 소풍만")) {
             asked.set(null);
-            TurnRouter.Route route = continuing(0.0).route(app, conversation, "guide", morning, text);
+            TurnRouter.Route kept = continuing(0.9).route(app, conversation, "guide", morning, text);
+            assertThat(kept.continues()).as(text).isTrue();
+            assertThat(asked.get().questions()).as(text).containsKey("continues");
 
-            assertThat(route.continues()).as(text).isTrue();
-            assertThat(asked.get() == null || !asked.get().questions().containsKey("continues"))
+            assertThat(continuing(0.0)
+                            .route(app, conversation, "guide", morning, text)
+                            .continues())
                     .as(text)
-                    .isTrue();
+                    .isFalse();
         }
     }
 
@@ -261,7 +264,7 @@ class JevTurnRouterTest {
                     throw new IllegalStateException("decision timed out");
                 },
                 registry());
-        assertThat(route(failing, "내일 3시 치과").reason()).isEqualTo("front-door-failed");
+        assertThat(route(failing, "내일 3시 치과").reason()).startsWith("front-door-failed");
     }
 
     @Test

@@ -209,7 +209,7 @@ public final class AnswerTurn {
             TurnContinuation continuation,
             TurnMeter meter,
             Metered metered) {
-        OpenConversation.Opened opened = conversations.open(principal.userId(), principal.channel(), zone);
+        OpenConversation.Opened opened = conversations.open(principal.userId(), principal.channel());
         UUID conversationId = opened.conversation().id();
         String text = marked(ToolContext.root(principal, conversationId, agentKey), said, picked);
         // 앞문은 글만 본다. 사진이 붙은 턴을 글로 가르면 "이거 봐"와 함께 온 포스터를 열어 보지도 않고 "무관한 말"로 닫는다(실측 10-28) —
