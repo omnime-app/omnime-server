@@ -19,6 +19,10 @@ interface AiPendingActionJpaRepository extends JpaRepository<AiPendingActionEnti
 
     Optional<AiPendingActionEntity> findByIdAndUserId(UUID id, UUID userId);
 
+    @Modifying
+    @Query("DELETE FROM AiPendingActionEntity a WHERE a.createdAt < :before")
+    int deleteCreatedBefore(@Param("before") Instant before);
+
     List<AiPendingActionEntity> findByUserIdAndRequestIdInOrderByCreatedAtAsc(UUID userId, Collection<UUID> requestIds);
 
     List<AiPendingActionEntity> findByUserIdAndStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(

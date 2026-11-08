@@ -58,6 +58,9 @@ class AssistantConversationPersistenceTest {
     private InterpretationJobAnswerJpaRepository answerRows;
 
     @Autowired
+    private AiPendingActionJpaRepository actionRows;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -72,7 +75,7 @@ class AssistantConversationPersistenceTest {
     @BeforeEach
     void setUp() {
         store = new JpaConversationStore(
-                conversationRows, messageRows, json, new TransactionTemplate(transactionManager));
+                conversationRows, messageRows, actionRows, json, new TransactionTemplate(transactionManager));
         refs = new JdbcConversationRefs(jdbc);
         alice = user();
         bob = user();
@@ -172,12 +175,41 @@ class AssistantConversationPersistenceTest {
 
         int removed = store.deleteInactiveSince(T0.minusSeconds(30L * 24 * 3600));
 
-        assertThat(removed).isOne();
+        assertThat(removed).as("옛 줄 하나 + 대화 하나").isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_conversation_messages", Integer.class))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_conversation_refs", Integer.class))
                 .isZero();
         assertThat(store.latest(alice, AgentChannel.APP).orElseThrow().id()).isEqualTo(recent.id());
+    }
+
+    /** 대화가 이어지는 중이어도 보관 기간이 지난 줄·확인 카드는 지운다 — 대화가 시간으로 끊기지 않아서(2026-11-09). */
+    @Test
+    void removesOldLinesAndCardsOfAConversationThatGoesOn() {
+        Instant old = T0.minusSeconds(40L * 24 * 3600);
+        AgentConversation talk = store.start(alice, AgentChannel.APP, old);
+        store.append(talk.id(), alice, "guide", List.of(AgentMessage.user("40일 전 말")), old);
+        store.append(talk.id(), alice, "guide", List.of(AgentMessage.user("오늘 말")), T0);
+        jdbc.update(
+                "INSERT INTO ai_pending_actions (id, user_id, conversation_id, kind, payload_enc, summary_enc, status, created_at)"
+                        + " VALUES (?, ?, ?, 'TEAM_UPDATE', ?, ?, 'PENDING', ?)",
+                UUID.randomUUID(),
+                alice,
+                talk.id(),
+                new byte[] {1},
+                new byte[] {1},
+                java.sql.Timestamp.from(old));
+        messageRows.flush();
+
+        int removed = store.deleteInactiveSince(T0.minusSeconds(30L * 24 * 3600));
+
+        assertThat(removed).isEqualTo(2);
+        assertThat(store.latest(alice, AgentChannel.APP).orElseThrow().id()).isEqualTo(talk.id());
+        assertThat(store.lastMessages(talk.id(), alice, 10))
+                .extracting(AgentMessage::text)
+                .containsExactly("오늘 말");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_pending_actions", Integer.class))
+                .isZero();
     }
 
     @Test

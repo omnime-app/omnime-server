@@ -22,9 +22,11 @@ class AssistantPersistenceConfiguration {
     ConversationStore conversationStore(
             AiConversationJpaRepository conversations,
             AiConversationMessageJpaRepository messages,
+            AiPendingActionJpaRepository pendingActions,
             ObjectMapper json,
             PlatformTransactionManager transactionManager) {
-        return new JpaConversationStore(conversations, messages, json, new TransactionTemplate(transactionManager));
+        return new JpaConversationStore(
+                conversations, messages, pendingActions, json, new TransactionTemplate(transactionManager));
     }
 
     @Bean
