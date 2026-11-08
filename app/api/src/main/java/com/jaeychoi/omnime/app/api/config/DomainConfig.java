@@ -5930,7 +5930,6 @@ public class DomainConfig {
             ConversationStore conversationStore,
             AgentRunner agentRunner,
             AgentCatalog agentCatalog,
-            @Value("${ai.conversation.continuation-gap}") Duration continuationGap,
             @Value("${ai.conversation.history-chars}") int historyChars,
             @Value("${ai.conversation.cut-below}") double cutBelow,
             @Value("${ai.conversation.history-tool-result-chars}") int historyToolResultChars,
@@ -5945,7 +5944,6 @@ public class DomainConfig {
                 new OpenConversation(
                         conversationStore,
                         Clock.systemUTC(),
-                        continuationGap,
                         historyChars,
                         new ToolResultCompaction(historyToolResultChars)),
                 conversationStore,

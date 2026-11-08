@@ -35,6 +35,7 @@ final class JpaConversationStore implements ConversationStore {
 
     private final AiConversationJpaRepository conversations;
     private final AiConversationMessageJpaRepository messages;
+    private final AiPendingActionJpaRepository pendingActions;
     private final ObjectMapper json;
     private final TransactionTemplate transactions;
 
@@ -110,7 +111,11 @@ final class JpaConversationStore implements ConversationStore {
 
     @Override
     public int deleteInactiveSince(Instant before) {
-        Integer removed = transactions.execute(status -> conversations.deleteInactiveSince(before));
+        // 대화는 시간으로 끊기지 않아 한 사람의 대화 하나가 오래 이어진다(2026-11-09). 대화 단위로만 지우면 자주 쓰는 사람의 옛 줄이
+        // 남으므로 보관 기간이 지난 줄·확인 카드를 하나씩 지우고, 그다음 말이 끊긴 대화를 지운다.
+        Integer removed = transactions.execute(status -> messages.deleteCreatedBefore(before)
+                + pendingActions.deleteCreatedBefore(before)
+                + conversations.deleteInactiveSince(before));
         return removed == null ? 0 : removed;
     }
 
