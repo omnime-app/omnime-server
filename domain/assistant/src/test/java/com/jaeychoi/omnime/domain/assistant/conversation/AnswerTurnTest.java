@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -95,7 +94,7 @@ class AnswerTurnTest {
                 entry -> {},
                 new com.fasterxml.jackson.databind.ObjectMapper());
         return new AnswerTurn(
-                new OpenConversation(store, clock, Duration.ofHours(1), 6000, new ToolResultCompaction(300)),
+                new OpenConversation(store, clock, 6000, new ToolResultCompaction(300)),
                 store,
                 new AgentRunner(model, gate, (key, context) -> "prompt " + key, AgentProgress.NONE),
                 AgentCatalog.of(guide, schedule),

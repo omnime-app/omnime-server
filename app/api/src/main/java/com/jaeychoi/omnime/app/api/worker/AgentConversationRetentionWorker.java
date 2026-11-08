@@ -15,8 +15,9 @@ import com.jaeychoi.omnime.domain.assistant.conversation.ConversationStore;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 보관 기간이 지난 에이전트 대화를 지운다 — 줄과 참조 표가 함께 지워진다. 도구 결과에 일정 내용이 들어 있어 오래 두지 않는다(설계
- * Q6 추천: 30일). 비용 장부(ai_usage_records)는 대화와 따로라 남는다.
+ * 보관 기간이 지난 에이전트 대화 기록을 지운다 — 이어지는 대화의 옛 줄·확인 카드도 하나씩 지우고, 말이 끊긴 대화는 참조와 함께
+ * 지운다(대화가 시간으로 끊기지 않아서, 2026-11-09). 도구 결과에 일정 내용이 들어 있어 오래 두지 않는다(설계 Q6 추천: 30일). 비용
+ * 장부(ai_usage_records)는 대화와 따로라 남는다.
  *
  * <p>턴 기록(agent_turns)도 같은 보관 기간으로, 그 도구 호출 줄(agent_tool_calls)은 더 짧게 지운다.
  *
@@ -53,7 +54,7 @@ public class AgentConversationRetentionWorker {
             WorkerRun.processed(removed + pruned.turns() + pruned.toolCalls());
             if (removed > 0 || pruned.turns() > 0 || pruned.toolCalls() > 0) {
                 log.info(
-                        "removed {} agent conversation(s), {} turn record(s), {} tool call record(s)",
+                        "removed {} agent conversation row(s), {} turn record(s), {} tool call record(s)",
                         removed,
                         pruned.turns(),
                         pruned.toolCalls());

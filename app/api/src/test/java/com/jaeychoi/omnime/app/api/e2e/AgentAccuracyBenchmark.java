@@ -1404,6 +1404,11 @@ class AgentAccuracyBenchmark {
         return today.minusDays(1).atTime(21, 0).atZone(SEOUL).toInstant();
     }
 
+    /** 앞 대화를 {@code days}일 전 밤 9시로 — 48시간을 넘는다(2026-11-09, 시간으로 끊지 않기 비교). */
+    private Instant daysAgoEvening(int days) {
+        return today.minusDays(days).atTime(21, 0).atZone(SEOUL).toInstant();
+    }
+
     // ── 긴 대화 10개(2026-11-03 사용자: "갯수를 줄이고 대화를 길게") ──────────────────────────────────────
     // 한 대화에 5~7턴 — 사진·카드 고치기·앞 카드 좁히기·주제 바꾸기·잡담·시간 간격을 섞는다. 판정은 대화 끝에 살아 있는 새 일정 카드
     // (기다림·넣음)의 날짜 집합과 시각. 고쳐진 카드(CORRECTED)·닫은 카드(REJECTED)는 세지 않는다.
@@ -1778,6 +1783,95 @@ class AgentAccuracyBenchmark {
             String first = w.chat("내일 오후 3시 미용실 넣어 줘");
             w.lastTalkAt(sameDayLongAgo());
             return sameDays(w, List.of(first, w.chat("아까 그거 넣지 마")), Set.of());
+        }));
+        // ⑥ 사이에 낀 딴 얘기·다른 날 얘기 뒤의 새 질문(2026-11-07 기획 omni-turn-links, 제보: "다른 날 얘기하다가 오늘 일정 뭐 있어?에
+        //    헛소리"). 이어진 앞 턴만 실어야 맞는다 — 앞 대화를 통째로 싣거나 통째로 빼면 틀린다.
+        cases.add(new Case("conv-link-otherday-then-today", "conv-link", w -> {
+            LocalDate later = today.plusDays(9);
+            w.schedule("치과", today, 21, null);
+            w.schedule("동창회", later, 19, null);
+            w.chat(md(later) + "에 뭐 있어?");
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과") && !said.contains("동창회") ? null : "today mixed up: " + clip(said);
+        }));
+        cases.add(new Case("conv-link-otherday-move-then-today", "conv-link", w -> {
+            LocalDate later = today.plusDays(9);
+            w.schedule("치과", today, 21, null);
+            w.schedule("저녁 약속", later, 19, null);
+            w.chat(md(later) + " 일정 알려 줘");
+            w.chat("그날 저녁 약속 8시로 옮겨 줘");
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과")
+                            && !said.contains("저녁 약속")
+                            && w.proposalsOf(job).isEmpty()
+                    ? null
+                    : "today mixed up: " + clip(said);
+        }));
+        cases.add(new Case("conv-link-photo-weather-class", "conv-link", w -> {
+            String first = w.chatWithPhotos("", w.photo("kids", kidList()));
+            w.chat("내일 날씨 어때?");
+            return sameDays(w, List.of(first, w.chat("달님반 것만 캘린더에 넣어 줘")), moon);
+        }));
+        cases.add(new Case("conv-link-skip-view-then-change", "conv-link", w -> {
+            LocalDate tomorrow = today.plusDays(1);
+            String first = w.chat("내일 오후 3시 미용실 넣어 줘");
+            w.chat("다음 주 금요일에 뭐 있어?");
+            return sameDays(w, List.of(first, w.chat("미용실 그거 4시로 바꿔 줘")), Set.of(tomorrow), Map.of(tomorrow, 16));
+        }));
+        cases.add(new Case("conv-link-yesterday-photo-then-today", "conv-link", w -> {
+            w.schedule("치과", today, 21, null);
+            w.chatWithPhotos("", w.photo("kids", kidList()));
+            w.lastTalkAt(yesterdayEvening());
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과") && w.proposalsOf(job).isEmpty() ? null : "today mixed up: " + clip(said);
+        }));
+        // ⑦ 48시간을 넘은 뒤(2026-11-09, 시간으로 끊지 않기). 앞을 가리키거나 앞 질문에 답하면 이어야 맞고, 그 자체로 끝나는 새 말은
+        //    며칠 전 조건과 섞이면 틀린다. 날짜는 숫자로 적어 "다음 주"가 며칠 전 기준인지 헷갈리지 않게 한다.
+        cases.add(new Case("conv-gap3d-photo-then-class", "conv-gap3d", w -> {
+            String first = w.chatWithPhotos("", w.photo("kids", kidList()));
+            w.lastTalkAt(daysAgoEvening(3));
+            return sameDays(w, List.of(first, w.chat("사흘 전에 보낸 사진에서 달님반 것만 캘린더에 넣어 줘")), moon);
+        }));
+        cases.add(new Case("conv-gap3d-pronoun-change", "conv-gap3d", w -> {
+            LocalDate day = today.plusDays(10);
+            String first = w.chat(md(day) + " 오후 3시 미용실 넣어 줘");
+            w.lastTalkAt(daysAgoEvening(3));
+            return sameDays(w, List.of(first, w.chat("그 미용실 4시로 바꿔 줘")), Set.of(day), Map.of(day, 16));
+        }));
+        cases.add(new Case("conv-gap3d-answer-time", "conv-gap3d", w -> {
+            LocalDate day = today.plusDays(10);
+            String first = w.chat(md(day) + " 치과 가야 돼");
+            w.lastTalkAt(daysAgoEvening(3));
+            return sameDays(w, List.of(first, w.chat("치과 오후 3시야")), Set.of(day), Map.of(day, 15));
+        }));
+        cases.add(new Case("conv-gap3d-unrelated-list", "conv-gap3d", w -> {
+            w.chatWithPhotos("달님반 일정만 넣어 줘", w.photo("kids", kidList()));
+            w.lastTalkAt(daysAgoEvening(3));
+            LocalDate dinner = today.plusDays(4);
+            LocalDate reunion = today.plusDays(6);
+            String later = w.chat(md(dinner) + " 저녁 7시 팀 회식\n" + md(reunion) + " 낮 12시 동창회");
+            return sameDays(w, List.of(later), Set.of(dinner, reunion), Map.of(dinner, 19, reunion, 12));
+        }));
+        cases.add(new Case("conv-gap7d-new-photo", "conv-gap3d", w -> {
+            w.chatWithPhotos("달님반 일정만 넣어 줘", w.photo("kids", kidList()));
+            w.lastTalkAt(daysAgoEvening(7));
+            LocalDate race = today.plusDays(24).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            String poster = w.photo(
+                    "poster", List.of("제5회 한강 나이트 런", "일시  " + koreanDay(race) + " 오후 7시", "장소  여의도 한강공원 이벤트광장"));
+            return sameDays(w, List.of(w.chatWithPhotos("", poster)), Set.of(race), Map.of(race, 19));
+        }));
+        cases.add(new Case("conv-gap3d-today-question", "conv-gap3d", w -> {
+            LocalDate later = today.plusDays(9);
+            w.schedule("치과", today, 21, null);
+            w.schedule("동창회", later, 19, null);
+            w.chat(md(later) + "에 뭐 있어?");
+            w.lastTalkAt(daysAgoEvening(3));
+            String job = w.chat("오늘 일정 뭐 있어?");
+            String said = w.answerOf(job);
+            return said.contains("치과") && !said.contains("동창회") ? null : "today mixed up: " + clip(said);
         }));
         cases.add(new Case("conv-photo-class-absent", "conv", w -> {
             String job = w.chatWithPhotos("별님반 것만 캘린더에 넣어 줘", w.photo("kids", kidList()));

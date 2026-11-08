@@ -56,7 +56,6 @@ class OpenConversationTest {
         return new OpenConversation(
                 store,
                 Clock.fixed(Instant.parse(instant), ZoneOffset.UTC),
-                Duration.ofHours(1),
                 historyChars,
                 new ToolResultCompaction(300));
     }
@@ -92,31 +91,23 @@ class OpenConversationTest {
     void continuesTheSameDaysConversation() {
         lastSpokeAt("2026-10-27T00:30:00Z");
 
-        var opened = at("2026-10-27T12:00:00Z", 1000).open(user, AgentChannel.APP, SEOUL);
+        var opened = at("2026-10-27T12:00:00Z", 1000).open(user, AgentChannel.APP);
 
         assertThat(opened.conversation()).isEqualTo(latest);
         assertThat(started).isZero();
     }
 
+    /** 시간으로 끊지 않는다 — 며칠 뒤에도 같은 대화를 잇고 앞 줄을 싣는다. 실을지는 앞문이 정한다(2026-11-09). */
     @Test
-    void continuesAcrossMidnightWithinTheGap() {
-        lastSpokeAt("2026-10-27T14:40:00Z");
+    void continuesDaysLaterWithoutATimeCut() {
+        lastSpokeAt("2026-10-20T10:00:00Z");
+        stored.add(AgentMessage.user("일주일 전 말"));
 
-        var opened = at("2026-10-27T15:10:00Z", 1000).open(user, AgentChannel.APP, SEOUL);
+        var opened = at("2026-10-27T03:00:00Z", 1000).open(user, AgentChannel.APP);
 
         assertThat(opened.conversation()).isEqualTo(latest);
-    }
-
-    @Test
-    void startsANewConversationOnAnotherDayAfterTheGap() {
-        lastSpokeAt("2026-10-26T10:00:00Z");
-        stored.add(AgentMessage.user("어제 말"));
-
-        var opened = at("2026-10-27T03:00:00Z", 1000).open(user, AgentChannel.APP, SEOUL);
-
-        assertThat(opened.conversation()).isNotEqualTo(latest);
-        assertThat(opened.history()).isEmpty();
-        assertThat(started).isOne();
+        assertThat(opened.history()).extracting(AgentMessage::text).containsExactly("일주일 전 말");
+        assertThat(started).isZero();
     }
 
     @Test
@@ -130,7 +121,7 @@ class OpenConversationTest {
                 AgentMessage.user("둘째 말"),
                 AgentMessage.assistant("둘째 답", List.of())));
 
-        var opened = at("2026-10-27T03:10:00Z", 40).open(user, AgentChannel.APP, SEOUL);
+        var opened = at("2026-10-27T03:10:00Z", 40).open(user, AgentChannel.APP);
 
         assertThat(opened.history()).extracting(AgentMessage::text).containsExactly("둘째 말", "둘째 답");
     }
@@ -150,7 +141,7 @@ class OpenConversationTest {
                 AgentMessage.user("둘째 말"),
                 AgentMessage.assistant("둘째 답", List.of())));
 
-        var opened = at("2026-10-27T03:10:00Z", 600).open(user, AgentChannel.APP, SEOUL);
+        var opened = at("2026-10-27T03:10:00Z", 600).open(user, AgentChannel.APP);
 
         assertThat(longResult.length()).isGreaterThan(600);
         assertThat(opened.history()).hasSize(6);
@@ -173,7 +164,7 @@ class OpenConversationTest {
                 AgentMessage.user("둘째 말"),
                 AgentMessage.assistant("둘째 답", List.of())));
 
-        var opened = at("2026-10-27T03:10:00Z", 60).open(user, AgentChannel.APP, SEOUL);
+        var opened = at("2026-10-27T03:10:00Z", 60).open(user, AgentChannel.APP);
 
         assertThat(opened.history()).extracting(AgentMessage::text).containsExactly("둘째 말", "둘째 답");
     }
