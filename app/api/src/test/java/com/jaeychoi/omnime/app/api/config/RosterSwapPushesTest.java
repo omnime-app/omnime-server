@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
@@ -99,40 +100,33 @@ class RosterSwapPushesTest {
     void wire() {
         names.nicknames.putAll(
                 Map.of(OWNER, "모임장", MINJI, "민지", SEOYEON, "서연", JIHOON, "지훈", JUNHO, "준호", DOYUN, "도윤"));
-        PushDeliveryLedger ledger = new PushDeliveryLedger() {
-            @Override
-            public boolean claim(UUID userId, NotificationKey key, Instant now) {
-                return claimed.add(userId + "|" + key.value());
-            }
-
-            @Override
-            public void release(UUID userId, NotificationKey key) {
-                claimed.remove(userId + "|" + key.value());
-            }
-
-            @Override
-            public void forgetSentBefore(Instant threshold) {}
-        };
+        PushDeliveryLedger ledger = new InMemoryPushDeliveryLedger();
         InMemoryActiveUsers active = new InMemoryActiveUsers();
         List.of(OWNER, MINJI, SEOYEON, JIHOON, JUNHO, DOYUN).forEach(active::with);
         List<NotificationKey> keys = new ArrayList<>();
         SendPushNotification push = new SendPushNotification(
                 active,
                 (userId, category) -> true,
-                new PushDeliveryLedger() {
+                new InMemoryPushDeliveryLedger() {
                     @Override
-                    public boolean claim(UUID userId, NotificationKey key, Instant now) {
-                        keys.add(key);
-                        return ledger.claim(userId, key, now);
+                    public boolean claim(
+                            com.jaeychoi.omnime.domain.notification.PendingPush push,
+                            Instant now,
+                            Instant leaseUntil,
+                            Instant expiresAt) {
+                        keys.add(push.key());
+                        return ledger.claim(push, now, leaseUntil, expiresAt);
                     }
 
                     @Override
-                    public void release(UUID userId, NotificationKey key) {
-                        ledger.release(userId, key);
+                    public boolean takeFirst(UUID userId, NotificationKey key, Instant leaseUntil) {
+                        return ledger.takeFirst(userId, key, leaseUntil);
                     }
 
                     @Override
-                    public void forgetSentBefore(Instant threshold) {}
+                    public void markSent(UUID userId, NotificationKey key, int attempt, Instant now) {
+                        ledger.markSent(userId, key, attempt, now);
+                    }
                 },
                 (userId, notification) -> {
                     sent.add(new Sent(
@@ -164,8 +158,7 @@ class RosterSwapPushesTest {
                 rosters,
                 userId -> userId.equals(MINJI)
                         ? Set.copyOf(blockedWithMinji)
-                        : blockedWithMinji.contains(userId) ? Set.of(MINJI) : Set.of(),
-                Runnable::run);
+                        : blockedWithMinji.contains(userId) ? Set.of(MINJI) : Set.of());
     }
 
     // ---- 요청 · 초대 ----

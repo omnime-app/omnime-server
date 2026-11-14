@@ -21,7 +21,6 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollEvents;
 import com.jaeychoi.omnime.domain.user.account.User;
 import com.jaeychoi.omnime.domain.user.account.UserRepository;
-import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,10 +30,10 @@ import lombok.extern.slf4j.Slf4j;
  * 방식이다: 갈래는 {@link NotificationCategory#TEAM}이라 "모임" 알림을 끈 사람에게는 가지 않고, 제목은 모임 이름, 본문의 일정 이름은
  * 따옴표(‘’)로 감싸고 사람 이름은 따옴표 없이 "민지 님이"다. 본문은 문장으로 끝낸다({@link PushBodies}).
  *
- * <p><b>커밋된 뒤에만 보낸다.</b> 모임 이름은 부른 트랜잭션 안에서 읽어 두고, 닉네임·시간대는 보낼 때 읽는다. 만든 사람에게는 만든
+ * <p><b>표는 부른 트랜잭션 안에서 끊고 보내기는 커밋 뒤다({@link SendPushNotification}) — 되돌아간 일은 표도 함께 사라지고, 커밋 뒤 보내기 전에 서버가 죽어도 표가 남아 다시 보낸다.</b> 모임 이름·닉네임·시간대는 부른 트랜잭션 안에서 읽는다. 만든 사람에게는 만든
  * 사람에게 가는 알림(모두 답함)만 간다. 같은 사람에게 같은 투표의 같은 일은 한 번만 간다({@link NotificationKey#teamTimePoll}) —
- * 하루 한 번 되풀이되는 다시 알리기는 알린 때를, 마감 뒤 "확정해 주세요"는 알린 날(투표 시간대)을 키에 붙인다. 보내다 실패해도
- * 다시 보내지 않는다 — 로그만 남긴다(재시도·재전송 장치를 두지 않는다).
+ * 하루 한 번 되풀이되는 다시 알리기는 알린 때를, 마감 뒤 "확정해 주세요"는 알린 날(투표 시간대)을 키에 붙인다. 보내다 실패하면
+ * 발송 기록이 다시 보낸다(2026-11-14 at-least-once — 일정 알림은 누락이 중복보다 나쁘다, 중복은 collapse-id로 덮는다).
  *
  * <p>시각은 받는 사람의 시간대로 쓴다("오후 7시~9시", 마감 "10월 14일 오후 9시", {@link KoreanClock}). 하루 종일로 정한 날짜는 투표
  * 시간대의 날짜 그대로다. 받는 사람의 시간대를 모르면 투표 시간대로 쓴다.
@@ -57,7 +56,6 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
     private final ScheduleMembers members;
     private final TeamDirectory teams;
     private final UserRepository users;
-    private final AfterCommit afterCommit;
 
     /** "민지 님이 ‘회식’에 가능한 시간을 물어봐요." */
     @Override
@@ -68,11 +66,9 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         }
         String teamName = teamNameOf(poll);
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "asked");
-        afterCommit.run(() -> {
-            String body = nameOf(poll.createdBy()) + " 님이 " + quoted(poll.title()) + "에 가능한 시간을 물어봐요.";
-            PushNotification notice = notice(poll, teamName, body, "team_time_poll_asked");
-            recipients.forEach(user -> send(poll.createdBy(), user, key, notice));
-        });
+        String body = nameOf(poll.createdBy()) + " 님이 " + quoted(poll.title()) + "에 가능한 시간을 물어봐요.";
+        PushNotification notice = notice(poll, teamName, body, "team_time_poll_asked");
+        recipients.forEach(user -> send(poll.createdBy(), user, key, notice));
     }
 
     /** 만든 사람에게 — "‘회식’에 모두 답했어요. 추천 시간을 보고 일정을 확정해 주세요." */
@@ -81,7 +77,7 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         String teamName = teamNameOf(poll);
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "all_answered");
         String body = quoted(poll.title()) + "에 모두 답했어요. 추천 시간을 보고 일정을 확정해 주세요.";
-        afterCommit.run(() -> send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed")));
+        send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed"));
     }
 
     /** 답하지 않은 사람에게 — "‘회식’ 응답이 마감됐어요. 답변이 없어 불참으로 처리됐어요." */
@@ -95,7 +91,7 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "missed");
         PushNotification notice = notice(
                 poll, teamName, quoted(poll.title()) + " 응답이 마감됐어요. 답변이 없어 불참으로 처리됐어요.", "team_time_poll_missed");
-        afterCommit.run(() -> recipients.forEach(user -> send(null, user, key, notice)));
+        recipients.forEach(user -> send(null, user, key, notice));
     }
 
     /** 답하지 않은 사람에게 — "‘회식’에 가능한 시간을 골라 주세요. 10월 14일 오후 9시에 마감해요." */
@@ -107,11 +103,11 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         }
         String teamName = teamNameOf(poll);
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "reminded", at);
-        afterCommit.run(() -> recipients.forEach(user -> {
+        recipients.forEach(user -> {
             String deadline = KoreanClock.dateTime(poll.deadlineAt().atZone(zoneOf(user, poll)));
             String body = quoted(poll.title()) + "에 가능한 시간을 골라 주세요. " + deadline + "에 마감해요.";
             send(poll.createdBy(), user, key, notice(poll, teamName, body, "team_time_poll_asked"));
-        }));
+        });
     }
 
     /** 물어본 사람 모두(불참 포함)에게 — "‘회식’이 10월 15일 오후 7시~9시로 확정됐어요." */
@@ -128,11 +124,11 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
                 "scheduleId", schedule.id().toString(),
                 "teamId", poll.teamId().toString(),
                 "pollId", poll.id().toString());
-        afterCommit.run(() -> recipients.forEach(user -> {
+        recipients.forEach(user -> {
             String when = new QuotedTitle(whenOf(poll, schedule, zoneOf(user, poll))).withDirectionParticle();
             String body = subject(poll.title()) + " " + when + " 확정됐어요.";
             send(poll.createdBy(), user, key, notice(teamName, body, data));
-        }));
+        });
     }
 
     /** 만든 사람을 뺀 물어본 사람에게 — "민지 님이 ‘회식’ 일정 조율을 취소했어요." */
@@ -144,11 +140,9 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         }
         String teamName = teamNameOf(poll);
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "canceled");
-        afterCommit.run(() -> {
-            String body = nameOf(poll.createdBy()) + " 님이 " + quoted(poll.title()) + " 일정 조율을 취소했어요.";
-            PushNotification notice = notice(poll, teamName, body, "team_time_poll_canceled");
-            recipients.forEach(user -> send(poll.createdBy(), user, key, notice));
-        });
+        String body = nameOf(poll.createdBy()) + " 님이 " + quoted(poll.title()) + " 일정 조율을 취소했어요.";
+        PushNotification notice = notice(poll, teamName, body, "team_time_poll_canceled");
+        recipients.forEach(user -> send(poll.createdBy(), user, key, notice));
     }
 
     /** 만든 사람에게 — "‘회식’ 응답이 마감됐어요. 추천 시간을 보고 일정을 확정해 주세요." */
@@ -157,7 +151,7 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         String teamName = teamNameOf(poll);
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "deadline_owner");
         String body = quoted(poll.title()) + " 응답이 마감됐어요. 추천 시간을 보고 일정을 확정해 주세요.";
-        afterCommit.run(() -> send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed")));
+        send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed"));
     }
 
     /**
@@ -169,7 +163,7 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         NotificationKey key =
                 NotificationKey.teamTimePoll(poll.id(), "nudged_" + LocalDate.ofInstant(at, poll.timezone()));
         String body = NUDGE_BODY.formatted(quoted(poll.title()));
-        afterCommit.run(() -> send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed")));
+        send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_closed"));
     }
 
     /** 만든 사람에게 — {@value #EXPIRED_BODY}. */
@@ -178,8 +172,7 @@ final class TeamTimePollPushes implements TeamTimePollEvents {
         String teamName = teamNameOf(poll);
         NotificationKey key = NotificationKey.teamTimePoll(poll.id(), "expired");
         String body = EXPIRED_BODY.formatted(quoted(poll.title()));
-        afterCommit.run(
-                () -> send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_expired")));
+        send(null, poll.createdBy(), key, notice(poll, teamName, body, "team_time_poll_expired"));
     }
 
     /** 정한 때 — 시간대 투표는 "10월 15일 오후 7시~9시"(받는 사람 시간대), 하루 종일은 "10월 16일~18일"(투표 시간대의 날짜). */

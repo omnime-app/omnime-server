@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.jaeychoi.omnime.domain.schedule.team.ScheduleShifts;
 import com.jaeychoi.omnime.domain.schedule.team.ShiftBadge;
+import com.jaeychoi.omnime.support.common.InTransaction;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,8 +27,11 @@ import lombok.extern.slf4j.Slf4j;
  * </ul>
  *
  * <p><b>같은 알림은 두 번 가지 않는다.</b> 보내기 전에 {@link ShiftOvertimeAsks#claim}이 근무 × 사람 줄을 넣은 쪽만 보낸다 — 회차 잠금
- * 없이 여러 대가 함께 돌아도, 회차가 다시 돌아도 줄이 막는다. 발송 원장의 열쇠({@code shift_overtime_ask:{일정}})가 둘째 겹이다. 재시도 큐는
- * 없다 — 보내다 실패해도 줄은 남아 다시 묻지 않는다.
+ * 없이 여러 대가 함께 돌아도, 회차가 다시 돌아도 줄이 막는다. 발송 원장의 열쇠({@code shift_overtime_ask:{일정}})가 둘째 겹이다.
+ *
+ * <p><b>줄과 발송 기록은 한 트랜잭션이다.</b> 줄만 커밋되고 서버가 죽으면 다시 묻지도 다시 보내지도 않는 흔적 없는 누락이 된다. 함께
+ * 커밋된 발송 기록은 보내다 실패하거나 커밋 뒤 보내기 전에 죽어도 다시 보낸다(2026-11-14 at-least-once). 이 작업이 다시 묻는 일은 여전히
+ * 없다 — 다시 보내기는 발송 기록이 한다.
  */
 @Slf4j
 public class AskShiftOvertimes {
@@ -37,9 +41,20 @@ public class AskShiftOvertimes {
     private final ShiftOvertimeEvents events;
     private final Clock clock;
     private final Duration lookback;
+    private final InTransaction inTransaction;
 
     public AskShiftOvertimes(
             ShiftOvertimeAsks asks, ScheduleShifts shifts, ShiftOvertimeEvents events, Clock clock, Duration lookback) {
+        this(asks, shifts, events, clock, lookback, InTransaction.NONE);
+    }
+
+    public AskShiftOvertimes(
+            ShiftOvertimeAsks asks,
+            ScheduleShifts shifts,
+            ShiftOvertimeEvents events,
+            Clock clock,
+            Duration lookback,
+            InTransaction inTransaction) {
         if (lookback.isNegative() || lookback.isZero()) {
             throw new IllegalArgumentException("lookback must be positive");
         }
@@ -48,6 +63,7 @@ public class AskShiftOvertimes {
         this.events = events;
         this.clock = clock;
         this.lookback = lookback;
+        this.inTransaction = inTransaction;
     }
 
     /** @return 물은 근무 수 */
@@ -75,13 +91,15 @@ public class AskShiftOvertimes {
 
     private boolean askOne(ShiftEnded ended, Instant now) {
         try {
-            if (!asks.claim(ended.scheduleId(), ended.userId(), now)) {
-                return false;
-            }
-            events.asked(new ShiftOvertimeAsk(ended.scheduleId(), ended.userId(), nameOf(ended), ended.planned()));
-            return true;
+            return inTransaction.call(() -> {
+                if (!asks.claim(ended.scheduleId(), ended.userId(), now)) {
+                    return false;
+                }
+                events.asked(new ShiftOvertimeAsk(ended.scheduleId(), ended.userId(), nameOf(ended), ended.planned()));
+                return true;
+            });
         } catch (RuntimeException failed) {
-            // 한 근무의 실패가 다음 근무를 막지 않는다. 줄을 이미 넣었으면 다시 묻지 않는다(재시도 큐 없음).
+            // 한 근무의 실패가 다음 근무를 막지 않는다. 실패하면 줄과 발송 기록이 함께 되돌아가 다음 회차가 다시 묻는다.
             log.warn("shift overtime ask failed: schedule={}: {}", ended.scheduleId(), failed.toString());
             return false;
         }

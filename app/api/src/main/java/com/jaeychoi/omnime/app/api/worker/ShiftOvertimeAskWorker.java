@@ -15,8 +15,8 @@ import lombok.extern.slf4j.Slf4j;
  * 근무가 끝나면 "연장 근무를 했나요?"를 근무마다 한 번 묻는다({@link AskShiftOvertimes}, 연장 기획 Q1).
  *
  * <p><b>여러 대가 함께 돈다. 회차 잠금은 없다.</b> 근무 × 사람 줄을 {@code INSERT … ON CONFLICT DO NOTHING}으로 먼저 넣은 쪽만
- * 보내고(줄은 그 자리에서 커밋된다), 발송 원장({@code push_deliveries})이 한 번 더 막는다. 재시도 큐는 없다 — 상태 줄과 알림 열쇠가 같은
- * 알림을 막는다.
+ * 보내고, 발송 원장({@code push_deliveries})이 한 번 더 막는다. 줄과 발송 기록은 한 트랜잭션으로 커밋되고, 보내다 실패하면 발송 기록이
+ * 다시 보낸다({@code PushRetryWorker}) — 같은 알림은 상태 줄과 알림 열쇠가 막는다.
  */
 @Slf4j
 @Component

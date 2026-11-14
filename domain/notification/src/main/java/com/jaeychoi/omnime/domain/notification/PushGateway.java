@@ -18,7 +18,15 @@ public interface PushGateway {
 
     /**
      * 보낼 기기가 없으면 아무 일도 하지 않고 {@link PushDelivery#NONE}을 돌려준다. 제공자 장애로 실패해도 호출자를
-     * 깨우지 않는다 — 실패는 돌려주는 수에만 드러난다.
+     * 깨우지 않는다 — 실패는 돌려주는 수에 드러나고, 다시 보내면 닿을 실패인지는 {@link PushDelivery#retryable()}이 말한다.
      */
     PushDelivery send(UUID userId, PushNotification notification);
+
+    /**
+     * {@code collapseId}를 함께 싣는다 — 같은 값으로 다시 보낸 알림은 기기에서 앞의 것을 덮는다(APNs {@code apns-collapse-id}, FCM
+     * {@code collapse_key}). 다시 보내기가 기기에 두 번 뜨지 않게 하는 자리다. 표식을 모르는 구현은 그냥 보낸다.
+     */
+    default PushDelivery send(UUID userId, PushNotification notification, String collapseId) {
+        return send(userId, notification);
+    }
 }

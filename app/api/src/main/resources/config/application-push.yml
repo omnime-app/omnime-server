@@ -15,3 +15,15 @@ push:
   deliveries:
     retention: ${PUSH_DELIVERY_RETENTION:7d}
     sweep-interval: ${PUSH_DELIVERY_SWEEP_INTERVAL:6h}
+  # 못 보낸 알림 다시 보내기(at-least-once, 2026-11-14). 연결 실패·응답 시간 초과·429·5xx면 first-backoff부터 두 배씩 기다려
+  # max-attempts까지 다시 보낸다(처음 보내기 포함). lease는 한 번 보내는 동안 다른 서버가 같은 알림을 가져가지 못하게 미루는 시간 —
+  # 한 사람의 기기 수 × (연결 5초 + 응답 10초)보다 넉넉해야 하고, 보내던 서버가 죽으면 이만큼 뒤에 다른 서버가 다시 보낸다.
+  # 알림 종류별로 언제까지 다시 보낼지(일정 미리 알림 10분·광고 0·나머지 1시간)는 PushRetryPolicy에 있다.
+  retry:
+    max-attempts: ${PUSH_RETRY_MAX_ATTEMPTS:6}
+    lease: ${PUSH_RETRY_LEASE:2m}
+    first-backoff: ${PUSH_RETRY_FIRST_BACKOFF:30s}
+    max-backoff: ${PUSH_RETRY_MAX_BACKOFF:10m}
+    interval: ${PUSH_RETRY_INTERVAL:15s}
+    # 한 회차에 다시 보내는 최대 수. 한 통씩 맡아 보내므로 맡음 시간과는 무관하다.
+    batch-size: ${PUSH_RETRY_BATCH_SIZE:100}

@@ -473,6 +473,7 @@ import com.jaeychoi.omnime.domain.notification.DeviceTokenRepository;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushRecipientPolicy;
+import com.jaeychoi.omnime.domain.notification.PushRetryPolicy;
 import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.notification.RegisterDeviceToken;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
@@ -764,6 +765,7 @@ import com.jaeychoi.omnime.domain.user.suspension.UserSuspensions;
 import com.jaeychoi.omnime.infrastructure.ai.AiProperties;
 import com.jaeychoi.omnime.infrastructure.push.PushProperties;
 import com.jaeychoi.omnime.support.common.AfterCommit;
+import com.jaeychoi.omnime.support.common.InTransaction;
 import com.jaeychoi.omnime.support.common.QuotaPeriods;
 import com.jaeychoi.omnime.support.common.UserLimit;
 
@@ -2300,16 +2302,31 @@ public class DomainConfig {
         return new AccountStanding(users, userSuspensions, Clock.systemUTC());
     }
 
-    /** 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. */
+    /**
+     * 푸시를 보내는 유일한 입구. 트리거는 {@code PushGateway}가 아니라 이 유스케이스를 주입받는다. 표는 부르는 쪽 트랜잭션 안에서 끊고 보내기는
+     * 커밋 뒤에 한다({@code afterCommit}), 못 보낸 것은 {@code PushRetryWorker}가 다시 보낸다.
+     */
     @Bean
     SendPushNotification sendPushNotification(
             ActiveUserChecker activeUsers,
             PushRecipientPolicy pushRecipients,
             PushDeliveryLedger pushDeliveries,
             PushGateway pushGateway,
-            PushSenderBlocks pushSenderBlocks) {
+            PushSenderBlocks pushSenderBlocks,
+            AfterCommit afterCommit,
+            @Value("${push.retry.max-attempts}") int maxAttempts,
+            @Value("${push.retry.lease}") Duration lease,
+            @Value("${push.retry.first-backoff}") Duration firstBackoff,
+            @Value("${push.retry.max-backoff}") Duration maxBackoff) {
         return new SendPushNotification(
-                activeUsers, pushRecipients, pushDeliveries, pushGateway, pushSenderBlocks, Clock.systemUTC());
+                activeUsers,
+                pushRecipients,
+                pushDeliveries,
+                pushGateway,
+                pushSenderBlocks,
+                new PushRetryPolicy(maxAttempts, lease, firstBackoff, maxBackoff),
+                afterCommit,
+                Clock.systemUTC());
     }
 
     @Bean
@@ -2362,11 +2379,10 @@ public class DomainConfig {
         return new RecordShiftOvertime(scheduleRepository, shiftOvertimes, shiftOvertimeAsks, clock);
     }
 
-    /** 근무 연장 알림 — 근무 종료 알림(근무마다 한 번)과 근무표가 근무를 바꿔 연장을 지운 소식(커밋 뒤). */
+    /** 근무 연장 알림 — 근무 종료 알림(근무마다 한 번)과 근무표가 근무를 바꿔 연장을 지운 소식. 표는 부른 트랜잭션 안에서, 보내기는 커밋 뒤. */
     @Bean
-    ShiftOvertimeEvents shiftOvertimeEvents(
-            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, AfterCommit afterCommit) {
-        return new ShiftOvertimePushes(sendPushNotification, teamDirectory, afterCommit);
+    ShiftOvertimeEvents shiftOvertimeEvents(SendPushNotification sendPushNotification, TeamDirectory teamDirectory) {
+        return new ShiftOvertimePushes(sendPushNotification, teamDirectory);
     }
 
     /** 근무 종료 알림 정기 작업의 본체 — 실제 끝이 지난 근무에 한 번 묻는다. 같은 알림은 상태 줄과 발송 원장이 막는다. */
@@ -2376,9 +2392,10 @@ public class DomainConfig {
             ScheduleShifts scheduleShifts,
             ShiftOvertimeEvents shiftOvertimeEvents,
             Clock clock,
-            ShiftOvertimeProperties properties) {
+            ShiftOvertimeProperties properties,
+            InTransaction inTransaction) {
         return new AskShiftOvertimes(
-                shiftOvertimeAsks, scheduleShifts, shiftOvertimeEvents, clock, properties.lookback());
+                shiftOvertimeAsks, scheduleShifts, shiftOvertimeEvents, clock, properties.lookback(), inTransaction);
     }
 
     /** 근무표가 근무를 지울 때 그 연장도 지우고 알린다. 지난날 근무의 연장은 남는다. */
@@ -3100,15 +3117,14 @@ public class DomainConfig {
                 teamScheduleQueries, joined, teamScheduleRecords, scheduleMembers, teamDirectory, Clock.systemUTC());
     }
 
-    /** 일정 조율(시간 투표) 알림 — 물어봄·모두 답함·불참 처리·다시 알리기·확정·취소. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다. */
+    /** 일정 조율(시간 투표) 알림 — 물어봄·모두 답함·불참 처리·다시 알리기·확정·취소. 문구는 이 모듈에 있고, 표는 부른 트랜잭션 안에서 끊고 보내기는 커밋 뒤다. */
     @Bean
     TeamTimePollPushes teamTimePollPushes(
             SendPushNotification sendPushNotification,
             ScheduleMembers scheduleMembers,
             TeamDirectory teamDirectory,
-            UserRepository users,
-            AfterCommit afterCommit) {
-        return new TeamTimePollPushes(sendPushNotification, scheduleMembers, teamDirectory, users, afterCommit);
+            UserRepository users) {
+        return new TeamTimePollPushes(sendPushNotification, scheduleMembers, teamDirectory, users);
     }
 
     /** 시간 투표 만들기. 투표·물어본 사람·만든 사람의 칸이 한 트랜잭션이다 — 유스케이스의 {@code @Transactional}. */
@@ -3364,15 +3380,14 @@ public class DomainConfig {
         return new StoredTeamDirectory(teams);
     }
 
-    /** 모임 알림. 문구는 이 모듈에 있고 커밋된 뒤에 보낸다 — 모임 도메인은 알림 도메인을 모른다. */
+    /** 모임 알림. 문구는 이 모듈에 있고, 표는 부른 트랜잭션 안에서 끊고 보내기는 커밋 뒤다 — 모임 도메인은 알림 도메인을 모른다. */
     @Bean
     TeamEvents teamEvents(
             SendPushNotification sendPushNotification,
             ScheduleMembers scheduleMembers,
             UserRepository users,
-            TeamAllowances teamAllowances,
-            AfterCommit afterCommit) {
-        return new TeamPushes(sendPushNotification, scheduleMembers, users, teamAllowances, afterCommit);
+            TeamAllowances teamAllowances) {
+        return new TeamPushes(sendPushNotification, scheduleMembers, users, teamAllowances);
     }
 
     /** 초대 코드 열쇠. 비었거나 짧으면 기동에서 멈춘다. */
@@ -4435,10 +4450,8 @@ public class DomainConfig {
             TeamDirectory teamDirectory,
             ScheduleMembers scheduleMembers,
             Rosters rosters,
-            RosterBlocks rosterBlocks,
-            AfterCommit afterCommit) {
-        return new RosterSwapPushes(
-                sendPushNotification, teamDirectory, scheduleMembers, rosters, rosterBlocks, afterCommit);
+            RosterBlocks rosterBlocks) {
+        return new RosterSwapPushes(sendPushNotification, teamDirectory, scheduleMembers, rosters, rosterBlocks);
     }
 
     /** 마감 정기 작업 — 마감이 지난 열린 요청을 EXPIRED로({@code RosterRequestWorker}의 한 단계). */
@@ -4497,14 +4510,11 @@ public class DomainConfig {
         return new ViewRosterSwaps(rosters, rosterGate, rosterTeams, checkRoster, rosterSwaps, rosterBlocks);
     }
 
-    /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감 바뀜·물어보기. 커밋 뒤에, 같은 알림은 한 번. */
+    /** 신청 받기 알림 — 열기·마감 하루 전·다시 알리기·마감 바뀜·물어보기. 표는 트랜잭션 안에서, 보내기는 커밋 뒤에, 같은 알림은 한 번. */
     @Bean
     RosterRequestEvents rosterRequestEvents(
-            SendPushNotification sendPushNotification,
-            TeamDirectory teamDirectory,
-            ScheduleMembers scheduleMembers,
-            AfterCommit afterCommit) {
-        return new RosterRequestPushes(sendPushNotification, teamDirectory, scheduleMembers, afterCommit);
+            SendPushNotification sendPushNotification, TeamDirectory teamDirectory, ScheduleMembers scheduleMembers) {
+        return new RosterRequestPushes(sendPushNotification, teamDirectory, scheduleMembers);
     }
 
     @Bean

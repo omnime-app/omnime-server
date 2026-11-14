@@ -15,11 +15,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
-import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
-import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
+import com.jaeychoi.omnime.domain.notification.PushRetryPolicy;
+import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.schedule.model.ShiftOvertime;
 import com.jaeychoi.omnime.domain.schedule.overtime.DroppedShiftOvertime;
@@ -43,28 +44,26 @@ class ShiftOvertimePushesTest {
             new SendPushNotification(
                     new InMemoryActiveUsers().with(MINJI),
                     (userId, category) -> !turnedOff.contains(category),
-                    new PushDeliveryLedger() {
+                    new InMemoryPushDeliveryLedger() {
                         @Override
-                        public boolean claim(UUID userId, NotificationKey key, Instant now) {
-                            claimedKeys.add(key.value());
-                            return claimed.add(userId + "|" + key.value());
+                        public boolean claim(
+                                com.jaeychoi.omnime.domain.notification.PendingPush push,
+                                Instant now,
+                                Instant leaseUntil,
+                                Instant expiresAt) {
+                            claimedKeys.add(push.key().value());
+                            return super.claim(push, now, leaseUntil, expiresAt);
                         }
-
-                        @Override
-                        public void release(UUID userId, NotificationKey key) {
-                            claimed.remove(userId + "|" + key.value());
-                        }
-
-                        @Override
-                        public void forgetSentBefore(Instant threshold) {}
                     },
                     (userId, notification) -> {
                         sent.add(notification);
                         return new PushDelivery(1, 1);
                     },
+                    PushSenderBlocks.NONE,
+                    PushRetryPolicy.DEFAULT,
+                    afterCommit::add,
                     Clock.fixed(Instant.parse("2026-11-03T06:01:00Z"), ZoneOffset.UTC)),
-            TeamDirectory.NONE,
-            afterCommit::add);
+            TeamDirectory.NONE);
 
     @Test
     void theAskSaysTheShiftEndedAndOffersTheTwoAnswers() {
@@ -120,6 +119,7 @@ class ShiftOvertimePushesTest {
 
         pushes.asked(ask);
         pushes.asked(ask);
+        afterCommit.forEach(Runnable::run);
 
         assertThat(sent).hasSize(1);
         assertThat(claimedKeys).containsOnly("shift_overtime_ask:" + SHIFT);
