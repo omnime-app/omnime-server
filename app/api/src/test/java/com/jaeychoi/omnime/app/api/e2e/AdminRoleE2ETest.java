@@ -153,7 +153,7 @@ class AdminRoleE2ETest {
                 .andExpect(jsonPath("$.now").isString())
                 .andExpect(jsonPath("$.snapshot.capturedAt").isString())
                 .andExpect(jsonPath("$.snapshot.redis.interpretationJobs").isNumber())
-                .andExpect(jsonPath("$.snapshot.redis.workerLocks.length()").value(9))
+                .andExpect(jsonPath("$.snapshot.redis.workerLocks.length()").value(5))
                 .andExpect(jsonPath("$.snapshot.database.interpretationJobs.pending")
                         .isNumber())
                 .andExpect(jsonPath("$.snapshot.process.liveThreads").isNumber());

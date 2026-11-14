@@ -15,6 +15,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.app.api.config.TeamProperties;
+import com.jaeychoi.omnime.app.api.worker.run.ObservedWorkerRuns;
+import com.jaeychoi.omnime.domain.admin.worker.WorkerOutcome;
 import com.jaeychoi.omnime.domain.schedule.model.NewSchedule;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.occurrence.InMemoryScheduleOccurrenceOverrides;
@@ -82,6 +84,32 @@ class TeamScheduleRequestWorkerTest {
         assertThat(records.requestsOf(meeting.id(), INVITED))
                 .singleElement()
                 .satisfies(request -> assertThat(request.status()).isEqualTo(TeamRequestStatus.PENDING));
+    }
+
+    /** 잠금 때문에 거른 회차는 워커 표에 "잠금으로 거름"으로 남는다(모임 수명 작업에서 옮겨 온 시험 — 그 작업에는 이제 잠금이 없다). */
+    @Test
+    void recordsAHeldLockAsASkippedRun() {
+        lock.held = true;
+        ObservedWorkerRuns runs = new ObservedWorkerRuns();
+
+        runs.run(worker(), "expire");
+
+        assertThat(runs.last().workerName()).isEqualTo("TeamScheduleRequestWorker.expire");
+        assertThat(runs.last().outcome()).isEqualTo(WorkerOutcome.SKIPPED_LOCK);
+    }
+
+    @Test
+    void recordsAnUnreachableLockAsAFailedRun() {
+        lock.unreachable = true;
+        ObservedWorkerRuns runs = new ObservedWorkerRuns();
+
+        runs.run(worker(), "expire");
+
+        assertThat(runs.last().outcome()).isEqualTo(WorkerOutcome.FAILED);
+        assertThat(runs.last().errorSummary())
+                .get()
+                .extracting(summary -> summary.text())
+                .isEqualTo("IllegalStateException: failed inside the run");
     }
 
     private TeamScheduleRequestWorker worker() {

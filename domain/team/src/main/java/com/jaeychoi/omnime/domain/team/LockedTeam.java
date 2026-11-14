@@ -54,7 +54,7 @@ public interface LockedTeam extends TeamState {
     /**
      * 완전 삭제 — 모임 행을 지움 표시로 남긴다(설계 6절). 이름·설명·사진을 비우고, 초대를 거두고 토큰·코드 해시를 비운다(죽은 모임이 초대 코드를
      * 붙잡지 않게). 근무표·근무 규칙 틀도 지움 표시한다. 멤버·신청·거절 기록은 그대로 남고, 모임을 읽는 곳이 보이는 모임 조건으로 거른다.
-     * 정리 작업({@link Teams#lockedEvenIfHidden})에서만 부른다.
+     * 정리 작업({@link Teams#lockedIfFreeEvenIfHidden})에서만 부른다.
      */
     void purge(Instant now);
 }

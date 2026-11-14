@@ -13,8 +13,11 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** 모임 수명 작업 잠금은 한 번에 한 대만 잡고, 수명을 걸고, 자기 표식으로만 풀린다. */
-class RedisTeamLifecycleLockTest {
+/**
+ * 정기 작업 회차 잠금({@code SET NX PX} + 표식 맞춰 지우기)은 한 번에 한 대만 잡고, 수명을 걸고, 자기 표식으로만 풀린다. 같은 방식의 회차
+ * 잠금(모임 일정 응답·연동 해제)을 대표해 탈퇴 계정 정리 잠금으로 확인한다.
+ */
+class RedisWithdrawnUserCleanupLockTest {
 
     private static final GenericContainer<?> REDIS =
             new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
@@ -23,7 +26,7 @@ class RedisTeamLifecycleLockTest {
     private static LettuceConnectionFactory connectionFactory;
 
     private StringRedisTemplate redis;
-    private RedisTeamLifecycleLock lock;
+    private RedisWithdrawnUserCleanupLock lock;
 
     @BeforeEach
     void setUp() {
@@ -35,7 +38,7 @@ class RedisTeamLifecycleLockTest {
         redis = new StringRedisTemplate(connectionFactory);
         redis.afterPropertiesSet();
         redis.getConnectionFactory().getConnection().serverCommands().flushAll();
-        lock = new RedisTeamLifecycleLock(redis);
+        lock = new RedisWithdrawnUserCleanupLock(redis);
     }
 
     @AfterAll
@@ -54,7 +57,7 @@ class RedisTeamLifecycleLockTest {
 
         assertThat(first).isPresent();
         assertThat(lock.tryAcquire(TTL)).as("다른 대는 이번 회차를 거른다").isEmpty();
-        assertThat(redis.getExpire(RedisTeamLifecycleLock.KEY)).isBetween(1L, TTL.toSeconds());
+        assertThat(redis.getExpire(RedisWithdrawnUserCleanupLock.KEY)).isBetween(1L, TTL.toSeconds());
     }
 
     /** 수명이 지나 남이 새로 잡은 잠금을 늦게 끝난 대가 풀면 두 대가 겹쳐 돈다. */

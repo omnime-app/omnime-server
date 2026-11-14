@@ -45,7 +45,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * 모임 저장소. <b>보이지 않는 모임(지움 표시 {@code deleted_at}·운영자 숨김 {@code moderated_hidden_at})은 없는 모임이다</b> — 조회·잠금·초대
  * 찾기·내 모임·모임 수·정기 작업 어디에도 걸리지 않는다({@link VisibleTeams}). 정리 작업만 숨긴 삭제 대기 모임도 집는다({@link #purgeDue}·
- * {@link #lockedEvenIfHidden}). 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
+ * {@link #lockedIfFreeEvenIfHidden}). 숨기고 푸는 일은 운영 콘솔의 어댑터가 한다.
  *
  * <p><b>지우지 않는다</b>(재설계 PR-D). 멤버 줄은 빠진 때·까닭을 적고(다시 들어오면 그 줄을 되살린다), 모임은 정리 작업이 지움 표시로 남긴다.
  * 멤버를 읽는 곳은 모두 남은 줄({@code left_at IS NULL})만 본다.
@@ -266,10 +266,20 @@ final class JdbcTeams implements Teams {
     }
 
     @Override
-    public <T> Optional<T> lockedEvenIfHidden(UUID teamId, Function<LockedTeam, T> work) {
+    public <T> Optional<T> lockedIfFree(UUID teamId, Function<LockedTeam, T> work) {
+        return lockedIfFreeWhere(teamId, VISIBLE_T, work);
+    }
+
+    @Override
+    public <T> Optional<T> lockedIfFreeEvenIfHidden(UUID teamId, Function<LockedTeam, T> work) {
+        return lockedIfFreeWhere(teamId, "t.deleted_at IS NULL", work);
+    }
+
+    /** 남이 잡은 행은 기다리지 않고 건너뛴다 — 정기 작업이 여러 대에서 같은 모임을 함께 집어도 줄 서지 않는다. */
+    private <T> Optional<T> lockedIfFreeWhere(UUID teamId, String condition, Function<LockedTeam, T> work) {
         return transactions.execute(status -> jdbc
                 .query(
-                        "SELECT * FROM teams WHERE id = :id AND deleted_at IS NULL FOR UPDATE",
+                        "SELECT * FROM teams t WHERE t.id = :id AND " + condition + " FOR UPDATE SKIP LOCKED",
                         new MapSqlParameterSource("id", teamId),
                         (rs, rowNum) -> teamRow(rs))
                 .stream()
