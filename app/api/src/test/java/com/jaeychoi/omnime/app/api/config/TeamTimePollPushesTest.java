@@ -20,11 +20,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
-import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
-import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
+import com.jaeychoi.omnime.domain.notification.PushRetryPolicy;
+import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.schedule.model.Schedule;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
@@ -84,8 +85,8 @@ class TeamTimePollPushesTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(schedules);
     private final InMemoryTeamDirectory teams = new InMemoryTeamDirectory();
     private final InMemoryTimePolls polls = new InMemoryTimePolls();
-    private final TeamTimePollPushes pushes = new TeamTimePollPushes(
-            sender(), members, teams, InMemoryUsers.with(leaderUser, creatorUser, amyUser), afterCommit);
+    private final TeamTimePollPushes pushes =
+            new TeamTimePollPushes(sender(), members, teams, InMemoryUsers.with(leaderUser, creatorUser, amyUser));
     private final CreateTimePoll create = new CreateTimePoll(polls, teams, pushes, CLOCK);
     private final AnswerTimePoll answer = new AnswerTimePoll(polls, pushes, CLOCK);
     private final CloseTimePoll close = new CloseTimePoll(polls, pushes, CLOCK);
@@ -431,6 +432,9 @@ class TeamTimePollPushesTest {
                     sent.add(Sent.of(userId, notification));
                     return PushDelivery.NONE;
                 },
+                PushSenderBlocks.NONE,
+                PushRetryPolicy.DEFAULT,
+                afterCommit,
                 CLOCK);
     }
 
@@ -441,21 +445,5 @@ class TeamTimePollPushesTest {
         }
     }
 
-    private static final class Ledger implements PushDeliveryLedger {
-
-        private final Set<String> claimed = new HashSet<>();
-
-        @Override
-        public boolean claim(UUID userId, NotificationKey key, Instant now) {
-            return claimed.add(userId + "|" + key.value());
-        }
-
-        @Override
-        public void release(UUID userId, NotificationKey key) {
-            claimed.remove(userId + "|" + key.value());
-        }
-
-        @Override
-        public void forgetSentBefore(Instant threshold) {}
-    }
+    private static final class Ledger extends InMemoryPushDeliveryLedger {}
 }

@@ -10,7 +10,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,10 +50,9 @@ import com.jaeychoi.omnime.domain.interpretation.view.CalendarViewAnswer;
 import com.jaeychoi.omnime.domain.interpretation.view.InMemoryCalendarViews;
 import com.jaeychoi.omnime.domain.interpretation.view.ViewConditions;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
-import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
-import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushGateway;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.PushRecipientPolicy;
@@ -792,23 +790,7 @@ class InterpretationResultPushNotifierTest {
         }
     }
 
-    private static final class InMemoryLedger implements PushDeliveryLedger {
-
-        private final Set<String> claimed = new HashSet<>();
-
-        @Override
-        public boolean claim(UUID userId, NotificationKey notificationKey, Instant now) {
-            return claimed.add(userId + "|" + notificationKey.value());
-        }
-
-        @Override
-        public void release(UUID userId, NotificationKey notificationKey) {
-            claimed.remove(userId + "|" + notificationKey.value());
-        }
-
-        @Override
-        public void forgetSentBefore(Instant threshold) {}
-    }
+    private static final class InMemoryLedger extends InMemoryPushDeliveryLedger {}
 
     /**
      * 이 시험이 쓰는 것은 {@code findById} 하나다. 나머지가 불리면 그것 자체가 잘못이므로 조용히

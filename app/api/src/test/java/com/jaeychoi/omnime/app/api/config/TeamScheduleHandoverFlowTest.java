@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
@@ -325,19 +326,7 @@ class TeamScheduleHandoverFlowTest {
         return new SendPushNotification(
                 active,
                 (userId, category) -> category == NotificationCategory.TEAM,
-                new com.jaeychoi.omnime.domain.notification.PushDeliveryLedger() {
-                    @Override
-                    public boolean claim(
-                            UUID userId, com.jaeychoi.omnime.domain.notification.NotificationKey key, Instant now) {
-                        return true;
-                    }
-
-                    @Override
-                    public void release(UUID userId, com.jaeychoi.omnime.domain.notification.NotificationKey key) {}
-
-                    @Override
-                    public void forgetSentBefore(Instant threshold) {}
-                },
+                InMemoryPushDeliveryLedger.forgettingKeys(),
                 (userId, notification) -> {
                     pushed.add(userId + " " + notification.body());
                     return PushDelivery.NONE;

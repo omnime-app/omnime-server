@@ -17,7 +17,6 @@ import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAsk;
 import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeEvents;
 import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
-import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,11 +30,11 @@ import lombok.extern.slf4j.Slf4j;
  *       [시간 변경](묶음 {@value #PLANNED_ACTIONS}). 갈래는 {@link NotificationCategory#SHIFT_OVERTIME_ASK}("근무 종료 후 연장 여부 묻기"),
  *       열쇠 {@link NotificationKey#shiftOvertimeAsk}(근무마다 한 번).
  *   <li>연장 삭제 — "11월 3일 근무가 바뀌어 남긴 연장 2시간을 삭제했어요." 제목은 모임 이름(근무표 알림과 같다). 근무표 일이라 갈래는
- *       {@link NotificationCategory#TEAM}, 열쇠 {@link NotificationKey#shiftOvertimeDropped}(근무 × 사람). 커밋된 뒤에만 보낸다.
+ *       {@link NotificationCategory#TEAM}, 열쇠 {@link NotificationKey#shiftOvertimeDropped}(근무 × 사람). 표는 부른 트랜잭션 안에서 끊고 보내기는 커밋 뒤다({@link SendPushNotification}) — 되돌아간 일은 표도 함께 사라지고, 커밋 뒤 보내기 전에 서버가 죽어도 표가 남아 다시 보낸다.
  * </ul>
  *
  * <p>둘 다 시스템 알림이라 차단을 보지 않는다(받는 사람 자신의 근무만 말한다). 근무 이름·모임 이름은 사용자가 쓴 글이라 로그에 남기지 않는다.
- * 보내다 실패해도 다시 보내지 않는다 — 재시도 큐는 없다.
+ * 보내다 실패하면 발송 기록이 다시 보낸다({@code PushRetryWorker}).
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -53,7 +52,6 @@ final class ShiftOvertimePushes implements ShiftOvertimeEvents {
 
     private final SendPushNotification push;
     private final TeamDirectory teams;
-    private final AfterCommit afterCommit;
 
     @Override
     public void asked(ShiftOvertimeAsk ask) {
@@ -84,22 +82,20 @@ final class ShiftOvertimePushes implements ShiftOvertimeEvents {
                 ASK_TITLE, ended + " 연장 예정 " + lengthOf(ask.planned().minutes()) + "대로 근무했나요?", data, PLANNED_ACTIONS);
     }
 
-    /** 모임 이름은 지금(트랜잭션 안에서) 읽는다. 보내기는 커밋된 뒤다. */
+    /** 모임 이름은 지금(트랜잭션 안에서) 읽는다. 표도 지금 끊고, 보내기는 커밋된 뒤다. */
     @Override
     public void dropped(DroppedShiftOvertime dropped) {
         PushNotification notice = droppedNotice(dropped, teamNameOf(dropped.teamId()));
         NotificationKey key = NotificationKey.shiftOvertimeDropped(dropped.scheduleId(), dropped.userId());
-        afterCommit.run(() -> {
-            try {
-                push.send(dropped.userId(), NotificationCategory.TEAM, key, notice);
-            } catch (RuntimeException failed) {
-                log.warn(
-                        "shift overtime dropped push failed: user={} schedule={}: {}",
-                        dropped.userId(),
-                        dropped.scheduleId(),
-                        failed.toString());
-            }
-        });
+        try {
+            push.send(dropped.userId(), NotificationCategory.TEAM, key, notice);
+        } catch (RuntimeException failed) {
+            log.warn(
+                    "shift overtime dropped push failed: user={} schedule={}: {}",
+                    dropped.userId(),
+                    dropped.scheduleId(),
+                    failed.toString());
+        }
     }
 
     static PushNotification droppedNotice(DroppedShiftOvertime dropped, String teamName) {

@@ -74,7 +74,10 @@
   제안 표가 아니다), 누르면 `CreateShiftSchedules`로 다시 센다. 연장 `propose_shift_overtime`(`shift_overtime`)은 어느 근무인지·몇 분인지를 코드가 센다
   ("근무 끝"은 서버가 받은 때 = 요청 id의 UUIDv7 시각) — 이미 연장이 있으면 늘 카드. 근무 시간대 저장 `propose_shift_types`는 늘 카드, 합계 `get_shift_totals`(휴게는 일정에 복사된 값).
 - **근무 연장 알림**(2026-10-31): 근무 종료 알림은 `ShiftOvertimeAskWorker`(1분) → `AskShiftOvertimes`, 근무마다 한 번 — `shift_overtime_asks` 줄을 먼저 넣은
-  쪽만 보내고 열쇠 `shift_overtime_ask:{일정}`이 둘째 겹이다(재시도 없음). 근무 끝 시각 뒤에 만들거나 고친 근무는 묻지 않는다(`schedules.updated_at`).
+  쪽만 보내고 열쇠 `shift_overtime_ask:{일정}`이 둘째 겹이다(줄과 발송 기록은 한 트랜잭션, 다시 보내기는 발송 기록이). 근무 끝 시각 뒤에 만들거나 고친 근무는 묻지 않는다(`schedules.updated_at`).
   근무표가 근무를 지우면(`ScheduleSideRosterCalendar.remove`) 오늘·앞으로 근무의 연장도 지우고 알린다(`DropShiftOvertimes`) — 근무를 지우는 새 길은 이것을 지난다.
 - **모임·근무표·일정 재설계의 검증 틀**(2026-11-01, PR-0): 운영 모양 고정 데이터(L1)·점검 조회문(L2)·응답 대조(L4)·운영 사본 연습(L6)은
   `docs/redesign-verification.md`. 재설계 PR은 마이그레이션 시험을 그 고정 데이터 위에 짓고, 기준선과 응답을 견준 보고를 PR에 싣는다.
+- **푸시 다시 보내기**(2026-11-14, at-least-once): `push_deliveries`가 발송 기록 겸 다시 보낼 줄이다(CLAIMED→SENT/FAILED). `SendPushNotification`은
+  부른 트랜잭션 안에서 표를 끊고 커밋 뒤에 보낸다 — 트리거는 `afterCommit`으로 감싸지 않고 트랜잭션 안에서 부른다. 연결 실패·시간 초과·429·5xx는
+  `PushRetryWorker`(15초, SKIP LOCKED)가 다시 보내고, 광고는 다시 보내지 않는다. 남은 `afterCommit` 감싼 알림 6곳은 커밋 뒤 끊는다(틈이 남음).

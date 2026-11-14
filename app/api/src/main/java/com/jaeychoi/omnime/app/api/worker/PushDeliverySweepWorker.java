@@ -15,7 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 발송 원장에서 오래된 표를 버린다. 지우지 않으면 이 표만 영원히 자란다.
+ * 발송 원장에서 오래된 표를 버린다. 지우지 않으면 이 표만 영원히 자란다. <b>끝난 줄(보냄·실패)만</b> 버린다 — 아직 다시 보낼 차례를
+ * 기다리는 줄은 만료가 지나 닫힌 뒤에 버린다.
  *
  * <p><b>분산 락이 없다.</b> 여러 대가 함께 돌아도 같은 {@code DELETE}가 겹치는 것뿐이라 결과가 같다 —
  * 잠금을 걸어 얻을 것이 없다.
@@ -39,7 +40,7 @@ public class PushDeliverySweepWorker {
     @Scheduled(fixedDelayString = "${push.deliveries.sweep-interval}")
     void forgetOldDeliveries() {
         try {
-            deliveries.forgetSentBefore(clock.instant().minus(retention));
+            deliveries.forgetFinishedBefore(clock.instant().minus(retention));
         } catch (Throwable failure) {
             if (failure instanceof VirtualMachineError fatal) {
                 throw fatal;

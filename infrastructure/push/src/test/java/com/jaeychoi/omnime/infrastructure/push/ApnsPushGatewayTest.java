@@ -3,11 +3,15 @@ package com.jaeychoi.omnime.infrastructure.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.net.ConnectException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -15,17 +19,21 @@ import java.util.UUID;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jaeychoi.omnime.domain.notification.DevicePlatform;
 import com.jaeychoi.omnime.domain.notification.DeviceToken;
+import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushEnvironment;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
@@ -217,7 +225,100 @@ class ApnsPushGatewayTest {
         PushDelivery delivery = gateway.send(USER_ID, PushNotification.of("제목", "본문"));
 
         assertThat(delivery.delivered()).isFalse();
-        assertThat(delivery).isEqualTo(new PushDelivery(1, 0));
+        assertThat(delivery).isEqualTo(new PushDelivery(1, 0, 1));
+    }
+
+    // ------------------------------------------------------------------ 다시 보낼 실패와 끝난 실패
+
+    /**
+     * 응답 시간 초과는 다시 보낼 실패다 — APNs가 받았는데 답만 늦었을 수도 있지만, 일정 알림은 누락이 중복보다 나쁘다(중복은 collapse-id가
+     * 덮는다). JDK HTTP 클라이언트가 읽기 시간을 넘기면 던지는 것이 {@link HttpTimeoutException}이다.
+     */
+    @Test
+    void aReadTimeoutIsWorthRetrying() {
+        assertThat(resultOf(withException(new HttpTimeoutException("request timed out"))))
+                .isEqualTo(new PushDelivery(1, 0, 1));
+    }
+
+    @Test
+    void aConnectionFailureIsWorthRetrying() {
+        assertThat(resultOf(withException(new ConnectException("Connection refused"))))
+                .isEqualTo(new PushDelivery(1, 0, 1));
+    }
+
+    /** APNs가 바쁘다(429)거나 탈이 났다(5xx)고 하면 잠시 뒤 다시 보낸다. */
+    @ParameterizedTest
+    @ValueSource(ints = {429, 500, 503})
+    void aBusyOrBrokenApnsIsWorthRetrying(int status) {
+        assertThat(resultOf(withStatus(HttpStatus.valueOf(status))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"reason\":\"TooManyRequests\"}")))
+                .isEqualTo(new PushDelivery(1, 0, 1));
+        assertThat(deviceTokens.removed()).isEmpty();
+    }
+
+    /** 인증 토큰이 만료됐다는 답은 캐시를 버린 뒤 다시 보내면 새 토큰으로 닿는다. */
+    @Test
+    void anExpiredProviderTokenIsWorthRetrying() {
+        assertThat(resultOf(withStatus(HttpStatus.FORBIDDEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"reason\":\"ExpiredProviderToken\"}")))
+                .isEqualTo(new PushDelivery(1, 0, 1));
+    }
+
+    /** 그 밖의 4xx는 몇 번을 보내도 같은 답이다 — 끝난 실패. 토큰은 남긴다. */
+    @Test
+    void aMalformedRequestIsNotRetried() {
+        assertThat(resultOf(withStatus(HttpStatus.BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"reason\":\"PayloadTooLarge\"}")))
+                .isEqualTo(new PushDelivery(1, 0, 0));
+        assertThat(deviceTokens.removed()).isEmpty();
+    }
+
+    /** 410은 끝난 실패이고 토큰을 지운다(그대로). */
+    @Test
+    void anUninstalledDeviceIsNotRetriedAndItsTokenIsRemoved() {
+        assertThat(resultOf(withStatus(HttpStatus.GONE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"reason\":\"Unregistered\"}")))
+                .isEqualTo(new PushDelivery(1, 0, 0));
+        assertThat(deviceTokens.removed()).containsExactly(SANDBOX_TOKEN);
+    }
+
+    /** 같은 알림 표식을 apns-collapse-id로 싣는다 — 다시 보낸 알림이 기기에서 앞의 것을 덮는다. */
+    @Test
+    void carriesTheCollapseId() {
+        String collapseId = NotificationKey.inquiryAnswered(UUID.randomUUID()).collapseId();
+        deviceTokens.add(device(SANDBOX_TOKEN, PushEnvironment.SANDBOX));
+        server.expect(requestTo("https://api.sandbox.push.apple.com/3/device/" + SANDBOX_TOKEN))
+                .andExpect(header(ApnsPushGateway.COLLAPSE_ID_HEADER, collapseId))
+                .andRespond(withSuccess());
+
+        gateway.send(USER_ID, PushNotification.of("제목", "본문"), collapseId);
+
+        server.verify();
+    }
+
+    /** 표식이 없으면 헤더도 없다. 64바이트를 넘는 값은 APNs가 요청을 통째로 거절하므로 싣지 않고 보낸다. */
+    @Test
+    void sendsWithoutACollapseIdWhenThereIsNoneOrItIsTooLong() {
+        deviceTokens.add(device(SANDBOX_TOKEN, PushEnvironment.SANDBOX));
+        server.expect(ExpectedCount.twice(), requestTo("https://api.sandbox.push.apple.com/3/device/" + SANDBOX_TOKEN))
+                .andExpect(headerDoesNotExist(ApnsPushGateway.COLLAPSE_ID_HEADER))
+                .andRespond(withSuccess());
+
+        gateway.send(USER_ID, PushNotification.of("제목", "본문"));
+        gateway.send(USER_ID, PushNotification.of("제목", "본문"), "x".repeat(65));
+
+        server.verify();
+    }
+
+    private PushDelivery resultOf(ResponseCreator response) {
+        deviceTokens.add(device(SANDBOX_TOKEN, PushEnvironment.SANDBOX));
+        server.expect(requestTo("https://api.sandbox.push.apple.com/3/device/" + SANDBOX_TOKEN))
+                .andRespond(response);
+        return gateway.send(USER_ID, PushNotification.of("제목", "본문"));
     }
 
     @Test
