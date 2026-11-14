@@ -75,7 +75,15 @@ public interface Teams {
     <T> Optional<T> locked(UUID teamId, Collection<UUID> userIds, Function<LockedTeam, T> work);
 
     /**
-     * {@link #locked}과 같되 운영자가 숨긴 모임도 잠근다(지운 모임은 아니다). 정리 작업만 쓴다 — 보이는 모임 조건의 유일한 예외다(설계 7절).
+     * 정기 작업용. {@link #locked}과 같되 사용자는 잠그지 않고, <b>남이 모임 행을 잡고 있으면 기다리지 않고 빈 값을 준다</b>({@code FOR
+     * UPDATE SKIP LOCKED}). 여러 대가 같은 모임을 함께 집어도 한 대만 일하고 나머지는 지나간다 — 다음 회차가 다시 본다. 잡은 뒤에 모임을
+     * 다시 읽으므로 그사이 남이 바꾼 상태를 본다.
      */
-    <T> Optional<T> lockedEvenIfHidden(UUID teamId, Function<LockedTeam, T> work);
+    <T> Optional<T> lockedIfFree(UUID teamId, Function<LockedTeam, T> work);
+
+    /**
+     * {@link #lockedIfFree}와 같되 운영자가 숨긴 모임도 잠근다(지운 모임은 아니다). 완전 삭제 정리만 쓴다 — 보이는 모임 조건의 유일한
+     * 예외다(설계 7절).
+     */
+    <T> Optional<T> lockedIfFreeEvenIfHidden(UUID teamId, Function<LockedTeam, T> work);
 }

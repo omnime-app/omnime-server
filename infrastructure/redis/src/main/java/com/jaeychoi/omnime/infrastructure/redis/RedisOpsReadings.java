@@ -28,7 +28,10 @@ import io.lettuce.core.cluster.api.async.RedisClusterAsyncCommands;
  */
 final class RedisOpsReadings implements OpsRedisReadings {
 
-    /** 정기 작업 잠금 — 상태판의 이름 → 키. 수집기 자기 잠금도 든다. */
+    /**
+     * 정기 작업 잠금 — 상태판의 이름 → 키. 수집기 자기 잠금도 든다. 알림을 보내는 정기 작업(시간 투표·근무표 신청 받기·연장 근무 묻기·모임
+     * 수명)은 회차 잠금 없이 여러 대가 함께 돌므로 여기 없다.
+     */
     static final Map<String, String> WORKER_LOCKS;
 
     private static final List<String> ORDERED_LOCKS;
@@ -38,11 +41,7 @@ final class RedisOpsReadings implements OpsRedisReadings {
         locks.put("integration-token-touch", RedisIntegrationTokenTouchLock.KEY);
         locks.put("integration-disconnect", RedisIntegrationDisconnectLock.KEY);
         locks.put("withdrawn-user-cleanup", RedisWithdrawnUserCleanupLock.KEY);
-        locks.put("team-lifecycle", RedisTeamLifecycleLock.KEY);
         locks.put("team-schedule-requests", RedisTeamScheduleRequestLock.KEY);
-        locks.put("team-time-polls", RedisTeamTimePollLock.KEY);
-        locks.put("roster-requests", RedisRosterRequestLock.KEY);
-        locks.put("shift-overtime-asks", RedisShiftOvertimeAskLock.KEY);
         locks.put("ops-snapshot", RedisOpsSnapshotLock.KEY);
         WORKER_LOCKS = Map.copyOf(locks);
         ORDERED_LOCKS = List.copyOf(locks.keySet());

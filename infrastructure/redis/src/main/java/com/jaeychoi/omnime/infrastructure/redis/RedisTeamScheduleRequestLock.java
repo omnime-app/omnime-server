@@ -11,7 +11,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
 
 /**
- * 모임 일정 응답을 닫는 정기 작업 한 회차를 한 대만 돌게 한다. {@link RedisTeamLifecycleLock}과 같은 방식이다 — {@code SET NX PX}로 잡고,
+ * 모임 일정 응답을 닫는 정기 작업 한 회차를 한 대만 돌게 한다. {@link RedisWithdrawnUserCleanupLock}과 같은 방식이다 — {@code SET NX PX}로 잡고,
  * 놓을 때는 표식을 맞춰 본 뒤 지운다.
  */
 final class RedisTeamScheduleRequestLock implements TeamScheduleRequestLock {

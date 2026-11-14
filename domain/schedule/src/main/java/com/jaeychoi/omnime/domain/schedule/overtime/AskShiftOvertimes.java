@@ -25,9 +25,9 @@ import lombok.extern.slf4j.Slf4j;
  *       ({@link ShiftOvertimeAsks#endedBetween}). 설정을 끈 사람은 보내는 입구({@code SendPushNotification})가 거른다.
  * </ul>
  *
- * <p><b>같은 알림은 두 번 가지 않는다.</b> 보내기 전에 {@link ShiftOvertimeAsks#claim}이 근무 × 사람 줄을 넣은 쪽만 보낸다 — 잠금이 풀려 두
- * 대가 겹쳐도, 회차가 다시 돌아도 줄이 막는다. 발송 원장의 열쇠({@code shift_overtime_ask:{일정}})가 둘째 겹이다. 재시도 큐는 없다 — 보내다
- * 실패해도 줄은 남아 다시 묻지 않는다.
+ * <p><b>같은 알림은 두 번 가지 않는다.</b> 보내기 전에 {@link ShiftOvertimeAsks#claim}이 근무 × 사람 줄을 넣은 쪽만 보낸다 — 회차 잠금
+ * 없이 여러 대가 함께 돌아도, 회차가 다시 돌아도 줄이 막는다. 발송 원장의 열쇠({@code shift_overtime_ask:{일정}})가 둘째 겹이다. 재시도 큐는
+ * 없다 — 보내다 실패해도 줄은 남아 다시 묻지 않는다.
  */
 @Slf4j
 public class AskShiftOvertimes {

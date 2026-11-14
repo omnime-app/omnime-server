@@ -458,6 +458,85 @@ class JdbcTeamsTest {
         assertThat(teams.read(archive)).as("끝난 모임은 지우지 않는다").isPresent();
     }
 
+    /**
+     * 정기 작업의 모임 잠금은 남이 잡은 행을 기다리지 않고 건너뛴다({@code SKIP LOCKED}) — 회차 잠금 없이 여러 대가 함께 돌아도 같은 모임에
+     * 줄 서지 않는다. 놓이면 다음 회차가 집는다. 숨긴 모임은 완전 삭제 정리만 잡는다.
+     */
+    @Test
+    void schedulerLocksSkipATeamSomeoneElseHoldsInsteadOfWaiting() throws Exception {
+        UUID team = endingTeam(EndPolicy.ARCHIVE, Duration.ofDays(10));
+        Instant now = NOW.plus(Duration.ofDays(8));
+        RecordingTeamEvents events = new RecordingTeamEvents();
+
+        Instant started = Instant.now();
+        holdingTeamRow(team, () -> {
+            assertThat(teams.lockedIfFree(team, locked -> true)).isEmpty();
+            assertThat(teams.lockedIfFreeEvenIfHidden(team, locked -> true)).isEmpty();
+            assertThat(lifecycle(events, now).noticeEnding(10)).isZero();
+        });
+        assertThat(Duration.between(started, Instant.now()))
+                .as("기다리지 않는다 — 잡은 쪽은 10초까지 쥐고 있다")
+                .isLessThan(Duration.ofSeconds(5));
+        assertThat(events.events()).isEmpty();
+
+        assertThat(lifecycle(events, now).noticeEnding(10)).isOne();
+        assertThat(events.events()).containsExactly("ending:" + owner);
+
+        jdbc.update("UPDATE teams SET moderated_hidden_at = now() WHERE id = ?", team);
+        assertThat(teams.lockedIfFree(team, locked -> true)).isEmpty();
+        assertThat(teams.lockedIfFreeEvenIfHidden(team, locked -> true)).contains(true);
+    }
+
+    /** 여러 대가 같은 회차를 한꺼번에 돌아도 모임마다 곧 끝남 알림은 한 번이고, 빠지는 모임도 없다. */
+    @Test
+    void noticesEachTeamOnceWhenManyInstancesRunTogether() throws Exception {
+        List<UUID> ending = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            ending.add(endingTeam(EndPolicy.ARCHIVE, Duration.ofDays(10).plusMinutes(index)));
+        }
+        Instant now = NOW.plus(Duration.ofDays(8));
+        RecordingTeamEvents events = new RecordingTeamEvents();
+        List<Callable<Object>> instances = new ArrayList<>();
+        for (int index = 0; index < 8; index++) {
+            instances.add(() -> lifecycle(events, now).noticeEnding(10));
+        }
+
+        List<Object> noticed = together(instances);
+
+        assertThat(noticed).allSatisfy(result -> assertThat(result).isInstanceOf(Integer.class));
+        assertThat(noticed.stream().mapToInt(Integer.class::cast).sum()).isEqualTo(ending.size());
+        assertThat(events.events()).hasSize(ending.size());
+        assertThat(teams.endingNoticeDue(now, LEAD, 10)).isEmpty();
+    }
+
+    /** 다른 트랜잭션에서 모임 행을 쥔 채로 {@code work}를 돌린다. 끝나면 놓는다. */
+    private void holdingTeamRow(UUID team, Runnable work) throws Exception {
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        ExecutorService holder = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> holding =
+                    holder.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        jdbc.queryForList("SELECT id FROM teams WHERE id = ? FOR UPDATE", team);
+                        held.countDown();
+                        try {
+                            done.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }));
+            held.await();
+            try {
+                work.run();
+            } finally {
+                done.countDown();
+                holding.get();
+            }
+        } finally {
+            holder.shutdown();
+        }
+    }
+
     private UUID endingTeam(EndPolicy policy, Duration after) {
         return create(free())
                 .create(
