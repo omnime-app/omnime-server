@@ -1,15 +1,14 @@
 package com.jaeychoi.omnime.domain.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,7 @@ class SendPushNotificationTest {
         delivered.add(userId);
         return new PushDelivery(1, 1);
     };
-    private final InMemoryLedger ledger = new InMemoryLedger();
+    private final InMemoryPushDeliveryLedger ledger = new InMemoryPushDeliveryLedger();
     private final InMemoryActiveUsers activeUsers = new InMemoryActiveUsers();
 
     @Test
@@ -133,9 +132,9 @@ class SendPushNotificationTest {
         activeUsers.withdraw(userId);
         sender((recipient, category) -> true).send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
 
-        assertThat(ledger.claim(userId, KEY, Instant.parse("2026-09-10T00:00:00Z")))
+        assertThat(ledger.row(userId, KEY))
                 .as("탈퇴한 사용자에게 보내려던 시도는 표를 끊지 않았어야 한다")
-                .isTrue();
+                .isEmpty();
     }
 
     /** 정지된 사람에게는 보통의 입구로 가지 않는다(기획 2026-10-08). 표도 끊지 않는다. */
@@ -149,7 +148,7 @@ class SendPushNotificationTest {
 
         assertThat(outcome).isEqualTo(PushSendOutcome.SKIPPED);
         assertThat(delivered).isEmpty();
-        assertThat(ledger.claimed(userId, KEY)).isFalse();
+        assertThat(ledger.row(userId, KEY)).isEmpty();
     }
 
     /** 문의 답변 알림의 입구만 정지된 사람에게도 간다(기획 2026-10-28). 수신 설정과 장부는 그대로 본다. */
@@ -176,7 +175,7 @@ class SendPushNotificationTest {
                 .sendEvenIfSuspended(userId, NotificationCategory.MODERATION, KEY, notification());
 
         assertThat(delivered).isEmpty();
-        assertThat(ledger.claimed(userId, KEY)).isFalse();
+        assertThat(ledger.row(userId, KEY)).isEmpty();
     }
 
     /** 탈퇴한 사람·없는 사람에게는 어느 입구로도 가지 않는다. 표도 끊지 않는다. */
@@ -192,7 +191,7 @@ class SendPushNotificationTest {
         assertThat(send.sendEvenIfSuspended(missing, NotificationCategory.MODERATION, KEY, notification()))
                 .isEqualTo(PushSendOutcome.SKIPPED);
         assertThat(delivered).isEmpty();
-        assertThat(ledger.claimed(withdrawn, KEY)).isFalse();
+        assertThat(ledger.row(withdrawn, KEY)).isEmpty();
     }
 
     /** 몇 명에게 닿았는지를 세는 발송이 읽는 값. 보내지 않은 것과 보냈는데 닿지 않은 것이 갈린다. */
@@ -238,7 +237,7 @@ class SendPushNotificationTest {
 
         assertThat(fromBlocked).isEqualTo(PushSendOutcome.SKIPPED);
         assertThat(delivered).containsExactly(me);
-        assertThat(ledger.claimed(me, KEY)).as("막은 알림은 장부에도 남지 않는다").isFalse();
+        assertThat(ledger.row(me, KEY)).as("막은 알림은 장부에도 남지 않는다").isEmpty();
     }
 
     private UUID activeUser() {
@@ -260,41 +259,7 @@ class SendPushNotificationTest {
         return PushNotification.of("일정이 잡혔어요", "내일 15시 회의");
     }
 
-    /**
-     * <b>보내지 못한 알림이 영영 가지 못하는 것을 막는다.</b>
-     *
-     * <p>표를 먼저 끊는 것은 중복을 막기 위해서다. 그런데 끊고 나서 발송이 죽으면 그 표가 남아 다음
-     * 시도를 막는다 — 결과는 "두 번 감"이 아니라 <b>"한 번도 못 감"</b>이다. 실제로 그 상태가
-     * 관측됐다(원장에 줄 1, 게이트웨이 호출 0).
-     */
-    @Test
-    void releasesTheClaimSoAFailedPushCanBeSentAgain() {
-        UUID userId = activeUser();
-        boolean[] failedOnce = {false};
-        List<UUID> sent = new ArrayList<>();
-        PushGateway flaky = (recipient, notification) -> {
-            if (!failedOnce[0]) {
-                failedOnce[0] = true;
-                throw new IllegalStateException("gateway is down");
-            }
-            sent.add(recipient);
-            return new PushDelivery(1, 1);
-        };
-        SendPushNotification send = new SendPushNotification(
-                activeUsers,
-                (recipient, category) -> true,
-                ledger,
-                flaky,
-                Clock.fixed(Instant.parse("2026-09-10T00:00:00Z"), ZoneOffset.UTC));
-
-        assertThatThrownBy(() -> send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification()))
-                .isInstanceOf(IllegalStateException.class);
-        send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
-
-        assertThat(sent).as("첫 번째는 죽었고 두 번째가 실제로 나갔다").containsExactly(userId);
-    }
-
-    /** 성공한 발송의 표는 남는다. 놓는 것이 실패했을 때뿐이라야 중복을 막는 장치가 살아 있다. */
+    /** 성공한 발송의 표는 남는다 — 보냄으로 닫혀 같은 열쇠의 다음 부름을 막는다. */
     @Test
     void keepsTheClaimAfterASuccessfulSend() {
         UUID userId = activeUser();
@@ -304,30 +269,314 @@ class SendPushNotificationTest {
         send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
 
         assertThat(delivered).containsExactly(userId);
+        assertThat(status(userId, KEY)).isEqualTo("SENT");
     }
 
-    /** 실제 표는 Postgres의 기본키가 끊는다. 여기서는 "같은 것을 두 번 주지 않는다"만 흉내 낸다. */
-    private static final class InMemoryLedger implements PushDeliveryLedger {
+    // ------------------------------------------------------------------ 다시 보내기(at-least-once)
 
-        private final Set<String> claimed = new HashSet<>();
+    private final TickingClock clock = new TickingClock(Instant.parse("2026-09-10T00:00:00Z"));
 
-        @Override
-        public boolean claim(UUID userId, NotificationKey notificationKey, Instant now) {
-            return claimed.add(userId + "|" + notificationKey.value());
+    /**
+     * <b>보내지 못한 알림이 영영 가지 못하는 것을 막는다.</b> 예전에는 게이트웨이가 예외로 죽을 때만 표를 놓아 다음 트리거가 다시 보내길
+     * 바랐는데, 트리거는 이미 "알렸음"을 저장하고 지나가 다시 부르지 않았다. 이제 표가 다시 보낼 줄이다 — 다시 보내는 작업이 보낸다.
+     */
+    @Test
+    void retriesAPushWhoseGatewayCallBlewUp() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.THROW);
+        SendPushNotification send = retrying(gateway);
+
+        assertThat(send.send(userId, NotificationCategory.TEAM, KEY, notification()))
+                .isEqualTo(PushSendOutcome.UNDELIVERED);
+        assertThat(send.retryDue(10)).as("다음 시도 시각 전에는 고르지 않는다").isZero();
+
+        clock.advance(Duration.ofSeconds(30));
+        assertThat(send.retryDue(10)).isOne();
+
+        assertThat(gateway.sent).as("한 번 죽고 두 번째에 닿았다").containsExactly(userId);
+        assertThat(status(userId, KEY)).isEqualTo("SENT");
+    }
+
+    /** 연결 실패·응답 시간 초과·429·5xx — 게이트웨이가 "다시 보내면 닿는다"고 한 결과도 같다. 기다리는 시간은 두 배씩 는다. */
+    @Test
+    void retriesARetryableFailureWithGrowingWaits() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.RETRYABLE, Result.RETRYABLE);
+        SendPushNotification send = retrying(gateway);
+
+        send.send(userId, NotificationCategory.TEAM, KEY, notification());
+        clock.advance(Duration.ofSeconds(30));
+        assertThat(send.retryDue(10)).as("두 번째 시도(30초 뒤)도 실패").isOne();
+        clock.advance(Duration.ofSeconds(59));
+        assertThat(send.retryDue(10)).as("세 번째는 1분 뒤").isZero();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(send.retryDue(10)).isOne();
+
+        assertThat(gateway.sent).containsExactly(userId);
+        assertThat(gateway.calls).isEqualTo(3);
+        assertThat(status(userId, KEY)).isEqualTo("SENT");
+    }
+
+    /** 다시 해도 같은 답(그 밖의 4xx)이면 실패로 닫고 다시 보내지 않는다. */
+    @Test
+    void doesNotRetryAPermanentFailure() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.REJECTED);
+        SendPushNotification send = retrying(gateway);
+
+        send.send(userId, NotificationCategory.TEAM, KEY, notification());
+        clock.advance(Duration.ofHours(1));
+
+        assertThat(send.retryDue(10)).isZero();
+        assertThat(gateway.calls).isOne();
+        assertThat(status(userId, KEY)).isEqualTo("FAILED");
+    }
+
+    /** 시도 수 상한을 넘기면 실패로 닫는다. */
+    @Test
+    void givesUpAfterTheLastAttempt() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.RETRYABLE, Result.RETRYABLE, Result.RETRYABLE, Result.RETRYABLE);
+        SendPushNotification send = retrying(gateway, new PushRetryPolicy(3, LEASE, Duration.ofSeconds(30), MAX_WAIT));
+
+        send.send(userId, NotificationCategory.TEAM, KEY, notification());
+        for (int round = 0; round < 10; round++) {
+            clock.advance(Duration.ofMinutes(5));
+            send.retryDue(10);
+        }
+
+        assertThat(gateway.calls).isEqualTo(3);
+        assertThat(gateway.sent).isEmpty();
+        assertThat(status(userId, KEY)).isEqualTo("FAILED");
+    }
+
+    /** 일정 미리 알림은 10분이 지나면 다시 보내지 않는다 — 늦은 "10분 전"은 이미 시작한 일정이다. */
+    @Test
+    void doesNotRetryAReminderPastItsUsefulness() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.RETRYABLE, Result.RETRYABLE, Result.RETRYABLE, Result.RETRYABLE);
+        SendPushNotification send = retrying(gateway);
+
+        send.send(userId, NotificationCategory.EVENT_REMINDER, KEY, notification());
+        clock.advance(Duration.ofMinutes(11));
+        assertThat(send.retryDue(10)).isZero();
+
+        assertThat(gateway.calls).isOne();
+        assertThat(status(userId, KEY)).isEqualTo("FAILED");
+    }
+
+    /** 광고성 알림은 한 번만 — 다시 보내지 않는다(at-most-once). */
+    @Test
+    void neverRetriesAMarketingPush() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.RETRYABLE);
+        SendPushNotification send = retrying(gateway);
+
+        send.send(userId, NotificationCategory.MARKETING, KEY, notification());
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(send.retryDue(10)).isZero();
+        assertThat(gateway.calls).isOne();
+        assertThat(status(userId, KEY)).isEqualTo("FAILED");
+    }
+
+    /** 다시 보내기 직전에 수신 설정을 다시 본다 — 그 사이에 끈 사람에게는 보내지 않고 닫는다. */
+    @Test
+    void doesNotRetryToSomeoneWhoTurnedItOffMeanwhile() {
+        UUID userId = activeUser();
+        boolean[] on = {true};
+        Flaky gateway = new Flaky(Result.RETRYABLE);
+        SendPushNotification send = new SendPushNotification(
+                activeUsers,
+                (recipient, category) -> on[0],
+                ledger,
+                gateway,
+                PushSenderBlocks.NONE,
+                PushRetryPolicy.DEFAULT,
+                Runnable::run,
+                clock);
+
+        send.send(userId, NotificationCategory.TEAM, KEY, notification());
+        on[0] = false;
+        clock.advance(Duration.ofMinutes(1));
+        send.retryDue(10);
+
+        assertThat(gateway.calls).isOne();
+        assertThat(status(userId, KEY)).isEqualTo("FAILED");
+    }
+
+    /** 같은 알림 표식을 싣는다 — 다시 보낸 알림이 기기에서 앞의 것을 덮는다. 열쇠의 해시라 어느 서버에서 만들어도 같다. */
+    @Test
+    void carriesTheKeysCollapseIdEveryTime() {
+        UUID userId = activeUser();
+        Flaky gateway = new Flaky(Result.RETRYABLE);
+        SendPushNotification send = retrying(gateway);
+
+        send.send(userId, NotificationCategory.TEAM, KEY, notification());
+        clock.advance(Duration.ofMinutes(1));
+        send.retryDue(10);
+
+        assertThat(gateway.collapseIds).hasSize(2).containsOnly(KEY.collapseId());
+        assertThat(KEY.collapseId()).hasSize(64).matches("[0-9a-f]{64}");
+    }
+
+    // ------------------------------------------------------------------ 표는 트랜잭션 안에서, 보내기는 커밋 뒤에
+
+    /** 트랜잭션 안에서 부르면 표만 끊고 커밋을 기다린다. 커밋되면 보낸다. */
+    @Test
+    void claimsInsideTheTransactionAndSendsAfterCommit() {
+        UUID userId = activeUser();
+        List<Runnable> commit = new ArrayList<>();
+        Flaky gateway = new Flaky();
+        SendPushNotification send = deferred(gateway, commit);
+
+        assertThat(send.send(userId, NotificationCategory.TEAM, KEY, notification()))
+                .isEqualTo(PushSendOutcome.QUEUED);
+        assertThat(status(userId, KEY)).as("커밋 전에 표가 있다").isEqualTo("CLAIMED");
+        assertThat(gateway.calls).as("커밋 전에는 보내지 않는다").isZero();
+
+        commit.forEach(Runnable::run);
+
+        assertThat(gateway.sent).containsExactly(userId);
+        assertThat(status(userId, KEY)).isEqualTo("SENT");
+    }
+
+    /** 커밋 직후·보내기 전에 서버가 죽으면 커밋 뒤 일은 돌지 않는다. 표가 남아 있어 맡음이 풀린 뒤 다시 보내는 작업이 한 번 보낸다. */
+    @Test
+    void aServerThatDiesBetweenCommitAndSendLeavesAClaimTheRetryPicksUp() {
+        UUID userId = activeUser();
+        List<Runnable> diedBeforeRunning = new ArrayList<>();
+        Flaky gateway = new Flaky();
+        deferred(gateway, diedBeforeRunning).send(userId, NotificationCategory.TEAM, KEY, notification());
+        SendPushNotification anotherServer = retrying(gateway);
+
+        assertThat(anotherServer.retryDue(10)).as("맡음이 풀리기 전에는 건드리지 않는다").isZero();
+        clock.advance(LEASE);
+        assertThat(anotherServer.retryDue(10)).isOne();
+        assertThat(anotherServer.retryDue(10)).isZero();
+
+        assertThat(gateway.sent).containsExactly(userId);
+        assertThat(status(userId, KEY)).isEqualTo("SENT");
+    }
+
+    /**
+     * 커밋이 맡음보다 늦어 다시 보내는 작업이 먼저 가져갔으면 커밋 뒤 일은 보내지 않는다 — 첫 시도를 맡는 일이 하나만 통과한다.
+     */
+    @Test
+    void aLateCommitDoesNotSendWhatTheRetryAlreadyTook() {
+        UUID userId = activeUser();
+        List<Runnable> commit = new ArrayList<>();
+        Flaky gateway = new Flaky();
+        deferred(gateway, commit).send(userId, NotificationCategory.TEAM, KEY, notification());
+        clock.advance(LEASE);
+        retrying(gateway).retryDue(10);
+
+        commit.forEach(Runnable::run);
+
+        assertThat(gateway.sent).containsExactly(userId);
+    }
+
+    private static final Duration LEASE = PushRetryPolicy.DEFAULT.lease();
+    private static final Duration MAX_WAIT = PushRetryPolicy.DEFAULT.maxBackoff();
+
+    private SendPushNotification retrying(PushGateway gateway) {
+        return retrying(gateway, PushRetryPolicy.DEFAULT);
+    }
+
+    private SendPushNotification retrying(PushGateway gateway, PushRetryPolicy policy) {
+        return new SendPushNotification(
+                activeUsers,
+                (recipient, category) -> true,
+                ledger,
+                gateway,
+                PushSenderBlocks.NONE,
+                policy,
+                Runnable::run,
+                clock);
+    }
+
+    private SendPushNotification deferred(PushGateway gateway, List<Runnable> commit) {
+        return new SendPushNotification(
+                activeUsers,
+                (recipient, category) -> true,
+                ledger,
+                gateway,
+                PushSenderBlocks.NONE,
+                PushRetryPolicy.DEFAULT,
+                commit::add,
+                clock);
+    }
+
+    private String status(UUID userId, NotificationKey key) {
+        return ledger.row(userId, key).orElseThrow().status();
+    }
+
+    private enum Result {
+        ACCEPTED,
+        RETRYABLE,
+        REJECTED,
+        THROW
+    }
+
+    /** 정해 둔 결과를 차례로 돌려주고, 다 쓰면 받는다. */
+    private static final class Flaky implements PushGateway {
+
+        private final List<Result> script;
+        private final List<UUID> sent = new ArrayList<>();
+        private final List<String> collapseIds = new ArrayList<>();
+        private int calls;
+
+        Flaky(Result... script) {
+            this.script = new ArrayList<>(List.of(script));
         }
 
         @Override
-        public void release(UUID userId, NotificationKey notificationKey) {
-            claimed.remove(userId + "|" + notificationKey.value());
+        public PushDelivery send(UUID userId, PushNotification notification) {
+            throw new AssertionError("the sender must pass the collapse id");
         }
 
         @Override
-        public void forgetSentBefore(Instant threshold) {
-            claimed.clear();
+        public PushDelivery send(UUID userId, PushNotification notification, String collapseId) {
+            calls++;
+            collapseIds.add(collapseId);
+            Result next = script.isEmpty() ? Result.ACCEPTED : script.removeFirst();
+            return switch (next) {
+                case ACCEPTED -> {
+                    sent.add(userId);
+                    yield new PushDelivery(1, 1);
+                }
+                case RETRYABLE -> new PushDelivery(1, 0, 1);
+                case REJECTED -> new PushDelivery(1, 0, 0);
+                case THROW -> throw new IllegalStateException("gateway is down");
+            };
+        }
+    }
+
+    private static final class TickingClock extends Clock {
+
+        private Instant now;
+
+        TickingClock(Instant now) {
+            this.now = now;
         }
 
-        boolean claimed(UUID userId, NotificationKey notificationKey) {
-            return claimed.contains(userId + "|" + notificationKey.value());
+        void advance(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
         }
     }
 }

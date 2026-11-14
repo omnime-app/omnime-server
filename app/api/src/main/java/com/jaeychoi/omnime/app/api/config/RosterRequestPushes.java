@@ -25,7 +25,6 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
-import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +47,7 @@ import lombok.extern.slf4j.Slf4j;
  * accepted|declined·date·shiftId — 그 칸의 날과 근무, {@code roster_swap_no_candidates}와 같은 이름).
  *
  * <p><b>차단 관계를 보지 않는다</b> — 근무표 알림은 일의 알림이다. 멤버에게 가는 문구는 남을 싣지 않고, 모임장에게 가는 답만 답한 사람의
- * 이름을 싣는다(모임장은 근무를 짜는 사람이라 이름을 본다). 같은 알림은 열쇠가 막고, 커밋된 뒤에만 보낸다. 사용자가 쓴 이름은 로그에 남기지
+ * 이름을 싣는다(모임장은 근무를 짜는 사람이라 이름을 본다). 같은 알림은 열쇠가 막고, 표는 부른 트랜잭션 안에서 끊고 보내기는 커밋 뒤다({@link SendPushNotification}) — 되돌아간 일은 표도 함께 사라지고, 커밋 뒤 보내기 전에 서버가 죽어도 표가 남아 다시 보낸다. 사용자가 쓴 이름은 로그에 남기지
  * 않는다. 보내다 실패해도 일은 그대로다.
  */
 @Slf4j
@@ -62,52 +61,49 @@ final class RosterRequestPushes implements RosterRequestEvents {
     private final SendPushNotification push;
     private final TeamDirectory teams;
     private final ScheduleMembers members;
-    private final AfterCommit afterCommit;
 
     @Override
     public void opened(Roster roster, Collection<UUID> recipients) {
         PushNotification notice = openedNotice(roster, teamNameOf(roster));
         List<UUID> to = List.copyOf(recipients);
-        afterCommit.run(() -> to.forEach(
-                user -> deliver(user, NotificationKey.rosterRequestsOpened(roster.id(), user), notice, roster.id())));
+        to.forEach(user -> deliver(user, NotificationKey.rosterRequestsOpened(roster.id(), user), notice, roster.id()));
     }
 
     @Override
     public void due(Roster roster, Collection<UUID> recipients) {
         PushNotification notice = dueNotice(roster, teamNameOf(roster));
         List<UUID> to = List.copyOf(recipients);
-        afterCommit.run(() -> to.forEach(user -> deliver(
+        to.forEach(user -> deliver(
                 user,
                 NotificationKey.rosterRequestsDue(roster.id(), roster.requestDeadline(), user),
                 notice,
-                roster.id())));
+                roster.id()));
     }
 
     @Override
     public void reminded(Roster roster, LocalDate day, Collection<UUID> recipients) {
         PushNotification notice = remindedNotice(roster, teamNameOf(roster));
         List<UUID> to = List.copyOf(recipients);
-        afterCommit.run(() -> to.forEach(user ->
-                deliver(user, NotificationKey.rosterRequestsReminded(roster.id(), day, user), notice, roster.id())));
+        to.forEach(user ->
+                deliver(user, NotificationKey.rosterRequestsReminded(roster.id(), day, user), notice, roster.id()));
     }
 
     @Override
     public void deadlineChanged(Roster roster, Collection<UUID> recipients) {
         PushNotification notice = deadlineChangedNotice(roster, teamNameOf(roster));
         List<UUID> to = List.copyOf(recipients);
-        afterCommit.run(() -> to.forEach(user -> deliver(
+        to.forEach(user -> deliver(
                 user,
                 NotificationKey.rosterRequestsDeadlineChanged(
                         roster.id(), roster.requestDeadline(), roster.updatedAt(), user),
                 notice,
-                roster.id())));
+                roster.id()));
     }
 
     @Override
     public void asked(Roster roster, RosterAsk ask) {
         PushNotification notice = askedNotice(roster, ask, teamNameOf(roster));
-        afterCommit.run(
-                () -> deliver(ask.userId(), NotificationKey.rosterAsk(roster.id(), ask.id()), notice, roster.id()));
+        deliver(ask.userId(), NotificationKey.rosterAsk(roster.id(), ask.id()), notice, roster.id());
     }
 
     /** 이름은 지금(트랜잭션 안에서) 읽는다. 모임장은 차단 관계여도 이름을 본다. */
@@ -120,7 +116,7 @@ final class RosterRequestPushes implements RosterRequestEvents {
         String name = members.nicknamesOf(List.of(ask.userId())).getOrDefault(ask.userId(), TeamPushes.UNKNOWN_NAME);
         PushNotification notice = answeredNotice(roster, ask, teamNameOf(roster), name);
         NotificationKey key = NotificationKey.rosterAskAnswered(roster.id(), ask.id(), answerOf(ask));
-        afterCommit.run(() -> deliver(owner.get(), key, notice, roster.id()));
+        deliver(owner.get(), key, notice, roster.id());
     }
 
     static PushNotification openedNotice(Roster roster, String teamName) {

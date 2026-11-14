@@ -5,8 +5,10 @@ import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import com.jaeychoi.omnime.support.common.AfterCommit;
+import com.jaeychoi.omnime.support.common.InTransaction;
 
 /**
  * 엔티티와 Spring Data 리포지터리가 {@code app:api} 패키지 밖에 있어 자동 탐지 범위를 벗어난다.
@@ -29,6 +31,12 @@ public class PersistenceConfiguration {
     @Bean
     AfterCommit afterCommit() {
         return new SpringAfterCommit();
+    }
+
+    /** 도메인이 빌리는 트랜잭션 경계. 상태 줄과 발송 기록을 한 번에 커밋해야 하는 정기 작업이 쓴다. */
+    @Bean
+    InTransaction inTransaction(PlatformTransactionManager transactionManager) {
+        return new SpringInTransaction(transactionManager);
     }
 
     /** 서버가 뜰 때 밀린 마이그레이션은 한 트랜잭션으로 — 하나가 멈추면 배포 전 DB 그대로다({@link PendingMigrations}). */

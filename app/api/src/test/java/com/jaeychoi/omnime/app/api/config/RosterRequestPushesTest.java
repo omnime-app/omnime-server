@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
 import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
@@ -107,20 +108,7 @@ class RosterRequestPushesTest {
     void eachDeadlineChangeIsDeliveredOnceEvenWhenItReturnsToAnEarlierValue() {
         List<String> sent = new ArrayList<>();
         Set<String> claimed = new HashSet<>();
-        PushDeliveryLedger ledger = new PushDeliveryLedger() {
-            @Override
-            public boolean claim(UUID userId, NotificationKey key, Instant now) {
-                return claimed.add(userId + "|" + key.value());
-            }
-
-            @Override
-            public void release(UUID userId, NotificationKey key) {
-                claimed.remove(userId + "|" + key.value());
-            }
-
-            @Override
-            public void forgetSentBefore(Instant threshold) {}
-        };
+        PushDeliveryLedger ledger = new InMemoryPushDeliveryLedger();
         SendPushNotification push = new SendPushNotification(
                 new InMemoryActiveUsers().with(MINJI),
                 (userId, category) -> true,
@@ -131,7 +119,7 @@ class RosterRequestPushesTest {
                 },
                 Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC));
         RosterRequestPushes pushes = new RosterRequestPushes(
-                push, TeamDirectory.NONE, new InMemoryScheduleMembers(new InMemoryScheduleRepository()), Runnable::run);
+                push, TeamDirectory.NONE, new InMemoryScheduleMembers(new InMemoryScheduleRepository()));
         Instant b = Instant.parse("2026-11-26T09:00:00Z");
         Instant c = Instant.parse("2026-11-27T09:00:00Z");
         Roster toB = moved(b, "2026-11-21T01:00:00.000001Z");

@@ -6,11 +6,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -18,9 +16,8 @@ import org.junit.jupiter.api.Test;
 import com.jaeychoi.omnime.domain.admin.report.ClosedReport;
 import com.jaeychoi.omnime.domain.admin.report.ReportResolution;
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
-import com.jaeychoi.omnime.domain.notification.NotificationKey;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
-import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.support.CaseKind;
@@ -147,21 +144,5 @@ class ReportPushesTest {
         }
     }
 
-    private static final class Ledger implements PushDeliveryLedger {
-
-        private final Set<String> claimed = new HashSet<>();
-
-        @Override
-        public boolean claim(UUID userId, NotificationKey key, Instant now) {
-            return claimed.add(userId + "|" + key.value());
-        }
-
-        @Override
-        public void release(UUID userId, NotificationKey key) {
-            claimed.remove(userId + "|" + key.value());
-        }
-
-        @Override
-        public void forgetSentBefore(Instant threshold) {}
-    }
+    private static final class Ledger extends InMemoryPushDeliveryLedger {}
 }

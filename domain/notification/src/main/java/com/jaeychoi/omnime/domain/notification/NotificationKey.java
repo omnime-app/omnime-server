@@ -1,9 +1,13 @@
 package com.jaeychoi.omnime.domain.notification;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -31,6 +35,22 @@ public record NotificationKey(String value) {
     public NotificationKey {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("Notification key must not be blank");
+        }
+    }
+
+    /**
+     * 기기에서 같은 알림을 하나로 덮는 표식 — 이 열쇠의 SHA-256 16진수 64자다.
+     *
+     * <p>APNs {@code apns-collapse-id}는 64바이트까지라 열쇠를 그대로 실을 수 없다(근무표 열쇠는 100자를 넘는다). 해시는 길이가
+     * 늘 64자이고, 같은 열쇠면 어느 서버에서 만들어도 같은 값이다 — 다시 보낸 알림이 앞의 것을 덮으려면 그래야 한다. 열쇠에 든 id가
+     * 기기 쪽 헤더로 드러나지 않는 것도 덤이다.
+     */
+    public String collapseId() {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required of every JVM", impossible);
         }
     }
 

@@ -37,7 +37,6 @@ import com.jaeychoi.omnime.domain.schedule.team.TeamCard;
 import com.jaeychoi.omnime.domain.schedule.team.TeamDirectory;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMemberRole;
 import com.jaeychoi.omnime.domain.schedule.team.TeamMembership;
-import com.jaeychoi.omnime.support.common.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,7 +75,7 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p><b>이름</b>: 멤버에게 가는 문구는 그 요청의 상대 이름만 싣는다 — 차단 관계인 두 사람 사이에는 요청이 생기지 않는다. 요청 뒤에 차단했으면 거절·취소
  * 알림은 이름 없이 "근무 바꾸기가 닫혔어요."다. 모임장에게 가는 문구는 늘 이름을 싣는다(공과 사). <b>차단 관계로 알림을 거르지 않는다</b> — 근무표
- * 알림은 일의 알림이다. 모임을 떠난 사람에게는 보내지 않는다. 이름은 트랜잭션 안에서 읽고, 커밋된 뒤에만 보낸다. 사용자가 쓴 글은 로그에 남기지 않는다.
+ * 알림은 일의 알림이다. 모임을 떠난 사람에게는 보내지 않는다. 이름은 트랜잭션 안에서 읽고, 표는 부른 트랜잭션 안에서 끊고 보내기는 커밋 뒤다({@link SendPushNotification}) — 되돌아간 일은 표도 함께 사라지고, 커밋 뒤 보내기 전에 서버가 죽어도 표가 남아 다시 보낸다. 사용자가 쓴 글은 로그에 남기지 않는다.
  * 보내다 실패해도 일은 그대로다.
  */
 @Slf4j
@@ -120,7 +119,6 @@ final class RosterSwapPushes implements RosterSwapEvents {
     private final ScheduleMembers members;
     private final Rosters rosters;
     private final RosterBlocks blocks;
-    private final AfterCommit afterCommit;
 
     @Override
     public void requested(Roster roster, RosterSwap swap) {
@@ -263,7 +261,7 @@ final class RosterSwapPushes implements RosterSwapEvents {
         PushNotification notice =
                 noCandidatesNotice(roster, team.name(), nameOf(requesterId), requesterId, date, shiftId);
         NotificationKey key = NotificationKey.rosterSwapCall(roster.id(), requesterId, date, shiftId);
-        afterCommit.run(() -> deliver(owner.get(), key, notice, roster.id()));
+        deliver(owner.get(), key, notice, roster.id());
     }
 
     static PushNotification notice(Roster roster, String teamName, RosterSwap swap, Event event, String body) {
@@ -420,8 +418,8 @@ final class RosterSwapPushes implements RosterSwapEvents {
             return;
         }
         PushNotification notice = notice(roster, team.name(), swap, event, body);
-        afterCommit.run(() -> to.forEach(user ->
-                deliver(user, NotificationKey.rosterSwap(swap.id(), event.token(), user), notice, roster.id())));
+        to.forEach(
+                user -> deliver(user, NotificationKey.rosterSwap(swap.id(), event.token(), user), notice, roster.id()));
     }
 
     private void deliver(UUID userId, NotificationKey key, PushNotification notice, UUID rosterId) {

@@ -17,11 +17,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import com.jaeychoi.omnime.domain.notification.InMemoryActiveUsers;
+import com.jaeychoi.omnime.domain.notification.InMemoryPushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.NotificationCategory;
-import com.jaeychoi.omnime.domain.notification.NotificationKey;
 import com.jaeychoi.omnime.domain.notification.PushDelivery;
-import com.jaeychoi.omnime.domain.notification.PushDeliveryLedger;
 import com.jaeychoi.omnime.domain.notification.PushNotification;
+import com.jaeychoi.omnime.domain.notification.PushRetryPolicy;
+import com.jaeychoi.omnime.domain.notification.PushSenderBlocks;
 import com.jaeychoi.omnime.domain.notification.SendPushNotification;
 import com.jaeychoi.omnime.domain.schedule.sharing.InMemoryScheduleMembers;
 import com.jaeychoi.omnime.domain.schedule.usecase.InMemoryScheduleRepository;
@@ -53,8 +54,8 @@ class TeamPushesTest {
     private final InMemoryScheduleMembers members = new InMemoryScheduleMembers(new InMemoryScheduleRepository());
     private final InMemoryUsers users = new InMemoryUsers();
     private final Map<UUID, TeamAllowance> limits = new HashMap<>();
-    private final TeamPushes pushes = new TeamPushes(
-            sender(), members, users, userId -> limits.getOrDefault(userId, new TeamAllowance(5, 10)), commit);
+    private final TeamPushes pushes =
+            new TeamPushes(sender(), members, users, userId -> limits.getOrDefault(userId, new TeamAllowance(5, 10)));
     private final Team team = team("Omnime 프로젝트팀", null, null);
 
     @Test
@@ -204,6 +205,9 @@ class TeamPushesTest {
                     sent.add(Sent.of(userId, notification));
                     return PushDelivery.NONE;
                 },
+                PushSenderBlocks.NONE,
+                PushRetryPolicy.DEFAULT,
+                commit,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -263,21 +267,5 @@ class TeamPushesTest {
         }
     }
 
-    private static final class Ledger implements PushDeliveryLedger {
-
-        private final Set<String> claimed = new HashSet<>();
-
-        @Override
-        public boolean claim(UUID userId, NotificationKey key, Instant now) {
-            return claimed.add(userId + "|" + key.value());
-        }
-
-        @Override
-        public void release(UUID userId, NotificationKey key) {
-            claimed.remove(userId + "|" + key.value());
-        }
-
-        @Override
-        public void forgetSentBefore(Instant threshold) {}
-    }
+    private static final class Ledger extends InMemoryPushDeliveryLedger {}
 }

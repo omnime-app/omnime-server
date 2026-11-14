@@ -164,7 +164,9 @@ public final class EncryptedColumnScrubber {
                 "interpretations.result_enc",
                 "interpretations.step_edits_enc",
                 "interpretations.steps_before_enc",
-                "interpretations.target_reference_enc");
+                "interpretations.target_reference_enc",
+                // 다시 보낼 알림 내용 — 사본 서버가 진짜 사람에게 다시 보내지 않게 비운다.
+                "push_deliveries.payload_enc");
         sealed(
                 Rule.SECRET,
                 "calendar_connections.credential_enc",
@@ -392,7 +394,11 @@ public final class EncryptedColumnScrubber {
                 "policies.type",
                 "policies.version");
         structural("종류 추천의 지시문 버전", "proposal_category_recommendations.prompt_version");
-        structural("알림 중복 막기 키(알림 종류·대상 id·시각)", "push_deliveries.notification_key");
+        structural(
+                "알림 중복 막기 키(알림 종류·대상 id·시각)와 다시 보내기 상태·갈래 enum",
+                "push_deliveries.notification_key",
+                "push_deliveries.status",
+                "push_deliveries.category");
         structural(
                 "신고의 까닭·처리·상태·대상 종류 enum(글은 reporter_messages — 지움)",
                 "reports.reason",
