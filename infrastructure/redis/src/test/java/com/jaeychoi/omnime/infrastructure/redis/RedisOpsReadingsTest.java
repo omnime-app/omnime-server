@@ -88,7 +88,7 @@ class RedisOpsReadingsTest {
         redis.opsForList().leftPush(RedisInterpretationJobQueue.KEY, "job");
         redis.opsForZSet()
                 .add(RedisRoomBundleBin.DUE, "room", NOW.minusSeconds(5).toEpochMilli());
-        redis.opsForValue().set(RedisTeamLifecycleLock.KEY, "token", Duration.ofMinutes(1));
+        redis.opsForValue().set(RedisWithdrawnUserCleanupLock.KEY, "token", Duration.ofMinutes(1));
         resetCommandStats();
 
         new RedisOpsSnapshotLock(redis).tryAcquire(Duration.ofSeconds(28));
@@ -118,7 +118,7 @@ class RedisOpsReadingsTest {
                         NOW.minus(Duration.ofMinutes(6)).toEpochMilli());
         redis.opsForZSet()
                 .add(RedisRoomBundleBin.CLAIMS, "fresh", NOW.minusSeconds(10).toEpochMilli());
-        redis.opsForValue().set(RedisTeamLifecycleLock.KEY, "token", Duration.ofMinutes(1));
+        redis.opsForValue().set(RedisWithdrawnUserCleanupLock.KEY, "token", Duration.ofMinutes(1));
 
         OpsSnapshot.RedisReadings readings = new RedisOpsReadings(redis, CHANNEL, Duration.ofMinutes(5)).read(NOW);
 
@@ -134,7 +134,7 @@ class RedisOpsReadingsTest {
         assertThat(readings.workerLocks())
                 .filteredOn(OpsSnapshot.WorkerLock::held)
                 .extracting(OpsSnapshot.WorkerLock::name)
-                .containsExactly("team-lifecycle");
+                .containsExactly("withdrawn-user-cleanup");
     }
 
     @Test

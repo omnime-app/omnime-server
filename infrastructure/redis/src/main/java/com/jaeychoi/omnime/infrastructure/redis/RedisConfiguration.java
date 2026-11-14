@@ -24,13 +24,9 @@ import com.jaeychoi.omnime.domain.integration.message.membership.RoomMembershipM
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventPublisher;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationEventSubscriber;
 import com.jaeychoi.omnime.domain.interpretation.job.InterpretationJobQueue;
-import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
 import com.jaeychoi.omnime.domain.roster.solve.RosterSolveQueue;
-import com.jaeychoi.omnime.domain.schedule.overtime.ShiftOvertimeAskLock;
 import com.jaeychoi.omnime.domain.schedule.team.expiry.TeamScheduleRequestLock;
-import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.team.invite.InviteCodeAttempts;
-import com.jaeychoi.omnime.domain.team.lifecycle.TeamLifecycleLock;
 import com.jaeychoi.omnime.domain.user.auth.port.RefreshTokenStore;
 import com.jaeychoi.omnime.support.common.crypto.DataCipher;
 
@@ -75,41 +71,17 @@ public class RedisConfiguration {
         return new RedisWithdrawnUserCleanupLock(redisTemplate);
     }
 
-    /** 모임 수명 작업 한 회차를 한 대만 돌게 한다. 탈퇴 계정 정리 잠금과 같은 이유로 여기 둔다. */
-    @Bean
-    TeamLifecycleLock teamLifecycleLock(StringRedisTemplate redisTemplate) {
-        return new RedisTeamLifecycleLock(redisTemplate);
-    }
-
-    /** 연동 해제 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    /** 연동 해제 작업 한 회차를 한 대만 돌게 한다. 탈퇴 계정 정리 잠금과 같은 이유로 여기 둔다. */
     @Bean
     com.jaeychoi.omnime.domain.integration.connection.IntegrationDisconnectLock integrationDisconnectLock(
             StringRedisTemplate redisTemplate) {
         return new RedisIntegrationDisconnectLock(redisTemplate);
     }
 
-    /** 모임 일정 응답을 닫는 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
+    /** 모임 일정 응답을 닫는 정기 작업 한 회차를 한 대만 돌게 한다. 탈퇴 계정 정리 잠금과 같은 이유로 여기 둔다. */
     @Bean
     TeamScheduleRequestLock teamScheduleRequestLock(StringRedisTemplate redisTemplate) {
         return new RedisTeamScheduleRequestLock(redisTemplate);
-    }
-
-    /** 시간 투표 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
-    @Bean
-    TeamTimePollLock teamTimePollLock(StringRedisTemplate redisTemplate) {
-        return new RedisTeamTimePollLock(redisTemplate);
-    }
-
-    /** 근무표 신청 받기 정기 작업 한 회차를 한 대만 돌게 한다. 모임 수명 작업 잠금과 같은 이유로 여기 둔다. */
-    @Bean
-    RosterRequestLock rosterRequestLock(StringRedisTemplate redisTemplate) {
-        return new RedisRosterRequestLock(redisTemplate);
-    }
-
-    /** 근무 종료 알림 정기 작업 한 회차를 한 대만 돌게 한다. 다른 정기 작업 잠금과 같은 이유로 여기 둔다. */
-    @Bean
-    ShiftOvertimeAskLock shiftOvertimeAskLock(StringRedisTemplate redisTemplate) {
-        return new RedisShiftOvertimeAskLock(redisTemplate);
     }
 
     /**

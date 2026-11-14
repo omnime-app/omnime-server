@@ -10,7 +10,6 @@ import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -28,12 +27,11 @@ import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollReply;
 import com.jaeychoi.omnime.domain.schedule.timepoll.model.TimePollUnit;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.InMemoryTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollEvents;
-import com.jaeychoi.omnime.domain.schedule.timepoll.port.TeamTimePollLock;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePoll;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.AdvanceTimePolls;
 import com.jaeychoi.omnime.domain.schedule.timepoll.usecase.CreateTimePoll;
 
-/** 한 회차에 한 대만 돌고(잠금을 못 잡으면 거른다), 잡았으면 batch씩 끝까지 마감할 것을 마감하고 반드시 놓는다. */
+/** 회차마다 batch씩 끝까지 마감할 것을 마감한다. 여러 대가 함께 도는 경우는 {@code ScheduledPushWorkersConcurrencyE2ETest}가 본다. */
 class TeamTimePollWorkerTest {
 
     private static final Instant NOW = Instant.parse("2026-10-06T03:00:00Z");
@@ -47,7 +45,6 @@ class TeamTimePollWorkerTest {
 
     private final InMemoryTimePolls polls = new InMemoryTimePolls();
     private final InMemoryTeamDirectory teams = new InMemoryTeamDirectory();
-    private final FakeLock lock = new FakeLock();
     private final UUID team = teams.team("디자인팀", LEADER);
     private final List<TimePoll> created = new ArrayList<>();
 
@@ -61,37 +58,12 @@ class TeamTimePollWorkerTest {
     }
 
     @Test
-    void closesEveryDuePollBatchByBatchUnderTheLockAndReleasesIt() {
+    void closesEveryDuePollBatchByBatch() {
         worker().advance();
 
         assertThat(created).allSatisfy(poll -> assertThat(
                         polls.find(poll.id()).orElseThrow().closeReason())
                 .isEqualTo(TimePollCloseReason.DEADLINE));
-        assertThat(lock.ttl).isEqualTo(TeamTimePollWorker.LOCK_TTL);
-        assertThat(lock.released).containsExactly("token-1");
-    }
-
-    @Test
-    void skipsThePassWhenAnotherInstanceHoldsTheLock() {
-        lock.held = true;
-
-        worker().advance();
-
-        assertThat(created)
-                .allSatisfy(poll ->
-                        assertThat(polls.find(poll.id()).orElseThrow().isOpen()).isTrue());
-        assertThat(lock.released).isEmpty();
-    }
-
-    @Test
-    void skipsThePassWhenTheLockIsUnreachable() {
-        lock.unreachable = true;
-
-        worker().advance();
-
-        assertThat(created)
-                .allSatisfy(poll ->
-                        assertThat(polls.find(poll.id()).orElseThrow().isOpen()).isTrue());
     }
 
     private TeamTimePollWorker worker() {
@@ -99,7 +71,6 @@ class TeamTimePollWorkerTest {
         return new TeamTimePollWorker(
                 new AdvanceTimePolls(
                         polls, new AdvanceTimePoll(polls, TeamTimePollEvents.NONE, atDeadline), atDeadline),
-                lock,
                 PROPERTIES);
     }
 
@@ -126,28 +97,5 @@ class TeamTimePollWorkerTest {
                 List.of(),
                 TimePollReply.nothingWorks(),
                 null);
-    }
-
-    private static final class FakeLock implements TeamTimePollLock {
-
-        private boolean held;
-        private boolean unreachable;
-        private Duration ttl;
-        private int issued;
-        private final List<String> released = new ArrayList<>();
-
-        @Override
-        public Optional<String> tryAcquire(Duration ttl) {
-            if (unreachable) {
-                throw new IllegalStateException("redis is down");
-            }
-            this.ttl = ttl;
-            return held ? Optional.empty() : Optional.of("token-" + ++issued);
-        }
-
-        @Override
-        public void release(String token) {
-            released.add(token);
-        }
     }
 }

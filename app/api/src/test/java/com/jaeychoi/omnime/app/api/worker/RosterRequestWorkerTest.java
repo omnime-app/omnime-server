@@ -33,7 +33,6 @@ import com.jaeychoi.omnime.domain.roster.manage.RosterGate;
 import com.jaeychoi.omnime.domain.roster.request.AdvanceRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.InMemoryRosterRequests;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestEvents;
-import com.jaeychoi.omnime.domain.roster.request.RosterRequestLock;
 import com.jaeychoi.omnime.domain.roster.request.RosterRequestWindow;
 import com.jaeychoi.omnime.domain.roster.solve.InMemoryRosterSolveRuns;
 import com.jaeychoi.omnime.domain.roster.solve.QueueRosterSolve;
@@ -48,8 +47,9 @@ import com.jaeychoi.omnime.domain.roster.swap.SwapKind;
 import com.jaeychoi.omnime.domain.roster.swap.SwapStatus;
 
 /**
- * 한 회차에 한 대만 돌고(잠금을 못 잡으면 거른다), 잡았으면 batch씩 끝까지 마감할 것을 닫고 마감 하루 전을 알리고 마감이 지난 근무 바꾸기를 닫고
- * 반드시 놓는다. 닫기가 먼저라 이미 마감이 지난 근무표에 "내일 마감돼요"가 가지 않고, 두 번 돌아도 같은 알림은 다시 가지 않는다.
+ * 회차마다 batch씩 끝까지 마감할 것을 닫고 마감 하루 전을 알리고 마감이 지난 근무 바꾸기를 닫는다. 닫기가 먼저라 이미 마감이 지난 근무표에
+ * "내일 마감돼요"가 가지 않고, 두 번 돌아도 같은 알림은 다시 가지 않는다. 여러 대가 함께 도는 경우는 {@code
+ * ScheduledPushWorkersConcurrencyE2ETest}가 본다.
  */
 class RosterRequestWorkerTest {
 
@@ -63,7 +63,6 @@ class RosterRequestWorkerTest {
     private final InMemoryRosters rosters = new InMemoryRosters();
     private final InMemoryRosterRequests requests = new InMemoryRosterRequests();
     private final FixedRosterTeams teams = new FixedRosterTeams().team(TEAM, OWNER, Set.of(OWNER, MINJI));
-    private final FakeLock lock = new FakeLock();
     private final List<String> notices = new ArrayList<>();
     private final InMemoryRosterSolveRuns solveRuns = new InMemoryRosterSolveRuns();
     private final List<UUID> queued = new ArrayList<>();
@@ -79,7 +78,7 @@ class RosterRequestWorkerTest {
     }
 
     @Test
-    void closesEveryDueRosterBatchByBatchUnderTheLockAndReleasesIt() {
+    void closesEveryDueRosterBatchByBatch() {
         worker().advance();
         worker().advance();
 
@@ -92,8 +91,6 @@ class RosterRequestWorkerTest {
         });
         assertThat(solveRuns.any(soon.id())).isFalse();
         assertThat(notices).filteredOn(notice -> notice.startsWith("due:")).containsExactly("due:" + MINJI);
-        assertThat(lock.ttl).isEqualTo(RosterRequestWorker.LOCK_TTL);
-        assertThat(lock.released).containsExactly("token-1", "token-2");
     }
 
     /** 마감이 지난 열린 근무 바꾸기는 같은 회차에 EXPIRED로 닫히고, 다음 회차에는 다시 닫히지 않는다(알림 한 번). */
@@ -108,28 +105,6 @@ class RosterRequestWorkerTest {
         assertThat(swaps.find(late.id()).orElseThrow().status()).isEqualTo(SwapStatus.EXPIRED);
         assertThat(swaps.find(early.id()).orElseThrow().status()).isEqualTo(SwapStatus.PENDING_ACCEPT);
         assertThat(swapNotices).containsExactly("closed:" + late.id() + ":EXPIRED");
-    }
-
-    @Test
-    void skipsThePassWhenAnotherInstanceHoldsTheLock() {
-        lock.held = true;
-
-        worker().advance();
-
-        assertThat(due).allSatisfy(roster -> assertThat(
-                        rosters.find(roster.id()).orElseThrow().status())
-                .isEqualTo(RosterStatus.REQUESTING));
-        assertThat(notices).isEmpty();
-        assertThat(lock.released).isEmpty();
-    }
-
-    @Test
-    void skipsThePassWhenTheLockIsUnreachable() {
-        lock.unreachable = true;
-
-        worker().advance();
-
-        assertThat(notices).isEmpty();
     }
 
     private RosterRequestWorker worker() {
@@ -164,7 +139,6 @@ class RosterRequestWorkerTest {
         return new RosterRequestWorker(
                 new AdvanceRosterRequests(rosters, window, clock),
                 new ExpireRosterSwaps(rosters, swaps, swapEvents, clock),
-                lock,
                 PROPERTIES);
     }
 
@@ -237,28 +211,5 @@ class RosterRequestWorkerTest {
             @Override
             public void answered(Roster roster, RosterAsk ask) {}
         };
-    }
-
-    private static final class FakeLock implements RosterRequestLock {
-
-        private boolean held;
-        private boolean unreachable;
-        private Duration ttl;
-        private int issued;
-        private final List<String> released = new ArrayList<>();
-
-        @Override
-        public Optional<String> tryAcquire(Duration ttl) {
-            if (unreachable) {
-                throw new IllegalStateException("redis is down");
-            }
-            this.ttl = ttl;
-            return held ? Optional.empty() : Optional.of("token-" + ++issued);
-        }
-
-        @Override
-        public void release(String token) {
-            released.add(token);
-        }
     }
 }
