@@ -33,7 +33,8 @@ import lombok.extern.slf4j.Slf4j;
  * </ol>
  *
  * <p><b>모임마다 따로 잠그고 다시 읽는다.</b> 찾을 때는 잠그지 않으므로 그 사이 모임장이 끝나는 날을 바꾸거나 되살렸을 수 있다 — 잠근
- * 뒤 조건이 맞지 않으면 건너뛴다. 모임 하나가 실패해도 그 모임만 되돌아가고 나머지는 계속한다. 로그에는 모임 id만 남긴다(이름은
+ * 뒤 조건이 맞지 않으면 건너뛴다. 잠금은 {@link Teams#lockedIfFree}({@code SKIP LOCKED})라 남(다른 서버의 같은 작업, 모임장의 요청)이
+ * 잡고 있는 모임은 기다리지 않고 이번 회차에서 건너뛴다 — 회차 잠금 없이 여러 대가 함께 돌아도 서로 줄 서지 않는다. 모임 하나가 실패해도 그 모임만 되돌아가고 나머지는 계속한다. 로그에는 모임 id만 남긴다(이름은
  * 사용자가 쓴 글이다).
  */
 @Slf4j
@@ -92,7 +93,7 @@ public class AdvanceTeamLifecycle {
     /** @return 완전히 지운 모임 수 */
     public int purgeDue(int limit) {
         Instant now = clock.instant();
-        return each("purge", teams.purgeDue(now, limit), teamId -> teams.lockedEvenIfHidden(teamId, locked -> {
+        return each("purge", teams.purgeDue(now, limit), teamId -> teams.lockedIfFreeEvenIfHidden(teamId, locked -> {
                     if (!locked.team().purgeDueAt(now)) {
                         return false;
                     }
@@ -105,7 +106,7 @@ public class AdvanceTeamLifecycle {
     }
 
     private boolean locked(UUID teamId, Predicate<LockedTeam> work) {
-        return teams.locked(teamId, List.of(), work::test).orElse(false);
+        return teams.lockedIfFree(teamId, work::test).orElse(false);
     }
 
     /**

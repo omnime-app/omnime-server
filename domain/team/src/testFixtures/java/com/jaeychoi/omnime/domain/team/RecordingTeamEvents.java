@@ -1,19 +1,20 @@
 package com.jaeychoi.omnime.domain.team;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.jaeychoi.omnime.domain.team.join.TeamJoinRequest;
 
 /**
  * 시험 전용 모임 사건 창구. 받은 사건을 받은 차례대로 한 줄씩 적는다 — {@code <사건>:<받는 사람들>} 꼴이라 시험이 누구에게 무엇이
- * 갔는지를 문자열로 견준다. 받는 사람이 여럿이면 쉼표로 잇고, {@code actor}가 있으면 {@code <사건>:<actor>><받는 사람들>}이다.
+ * 갔는지를 문자열로 견준다. 받는 사람이 여럿이면 쉼표로 잇고, {@code actor}가 있으면 {@code <사건>:<actor>><받는 사람들>}이다. 여러
+ * 스레드가 함께 적어도 된다 — 여러 대가 같은 정기 작업을 함께 도는 시험이 쓴다.
  */
 public final class RecordingTeamEvents implements TeamEvents {
 
-    private final List<String> events = new ArrayList<>();
+    private final List<String> events = new CopyOnWriteArrayList<>();
 
     /** 받은 사건 차례대로. */
     public List<String> events() {

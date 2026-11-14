@@ -160,8 +160,14 @@ public final class InMemoryTeams implements Teams {
         return Optional.ofNullable(transaction(() -> work.apply(new Locked(teamId, lockedUsers))));
     }
 
+    /** 이 객체 하나로 줄 세우므로 "남이 잡고 있음"은 일어나지 않는다 — 그 갈래는 Postgres 시험이 본다. */
     @Override
-    public synchronized <T> Optional<T> lockedEvenIfHidden(UUID teamId, Function<LockedTeam, T> work) {
+    public synchronized <T> Optional<T> lockedIfFree(UUID teamId, Function<LockedTeam, T> work) {
+        return locked(teamId, List.of(), work);
+    }
+
+    @Override
+    public synchronized <T> Optional<T> lockedIfFreeEvenIfHidden(UUID teamId, Function<LockedTeam, T> work) {
         return locked(teamId, List.of(), work);
     }
 
