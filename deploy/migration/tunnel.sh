@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# 서버를 옮기는 동안만 쓰는 WireGuard 터널(wg1). **옛 db·redis와 새 db·redis를 한 터널 망에 묶어 복제가 흐르게 한다.**
+# 서버를 옮기는 동안만 쓰는 WireGuard 터널(wg1). **옛 nginx와 새 db·redis를 한 터널 망에 묶어 복제가 흐르게 한다**
+# (옛 nginx가 data-relay.sh로 옛 db·redis에 넘긴다).
 # 절차 전체는 deploy/MIGRATION.md에 있다.
 #
 #   새 nginx (중계):  sudo bash tunnel.sh hub up
 #                     sudo bash tunnel.sh hub add <이름> <터널 주소> <손님 공개 열쇠>
 #                     sudo bash tunnel.sh hub remove <이름> | hub list | hub down
-#   db·redis (손님):  sudo bash tunnel.sh guest key                       공개 열쇠를 만든다(처음 한 번)
+#   손님(옛 nginx·새 db·새 redis): sudo bash tunnel.sh guest key                       공개 열쇠를 만든다(처음 한 번)
 #                     sudo bash tunnel.sh guest up <터널 주소> <중계 공개 IP> <중계 공개 열쇠>
 #                     sudo bash tunnel.sh guest down
 #
-# **왜 중계가 필요한가.** db·redis는 옛 쪽도 새 쪽도 바깥 주소가 없다. 둘 다 NAT 뒤라 서로를 직접 부를 수
-# 없으므로, 바깥 주소가 있는 새 nginx를 가운데 두고 넷이 모두 그리로 **밖에서 안으로** 붙는다. 옛 쪽은
-# 나가기만 하므로 옛 방화벽·옛 nginx를 건드리지 않는다. 클라우드가 달라도(GCP 밖으로 옮겨도) 같은 절차다.
+# **왜 중계가 필요한가.** 새 db·redis는 바깥 주소가 없어 옛 쪽이 직접 부를 수 없다. 바깥 주소가 있는 새 nginx를
+# 가운데 두고 모두 그리로 **밖에서 안으로** 붙는다. 옛 db·redis 기계에는 아무것도 깔지 않는다 — 옛 nginx가 손님이
+# 되어 data-relay.sh로 넘긴다. 클라우드가 달라도(GCP 밖으로 옮겨도) 같은 절차다.
 #
 # **운영자 터널(wg0, deploy/nginx/wireguard)과 섞지 않는다.** wg0 대역(10.8.0.0/24)은 nginx가 /admin을 여는
-# "운영자 기기"다. 여기 손님을 거기 넣으면 db 기계가 관리자 화면에 닿는다. 그래서 인터페이스·대역·포트를 따로 둔다.
+# "운영자 기기"다. 새 db를 거기 넣으면 db 기계가 관리자 화면에 닿는다. 그래서 같은 WireGuard 도구로 인터페이스·
+# 대역·포트를 따로 둔다(옛 nginx에는 wg0과 wg1이 함께 뜬다).
 set -euo pipefail
 
 readonly IFACE=wg1
@@ -144,7 +146,7 @@ hub_list() {
 }
 
 # ---------------------------------------------------------------------------
-# 손님 (옛·새 db, 옛·새 redis)
+# 손님 (옛 nginx, 새 db, 새 redis)
 # ---------------------------------------------------------------------------
 guest_key() {
   ensure_key

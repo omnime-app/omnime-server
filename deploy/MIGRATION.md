@@ -7,21 +7,25 @@
 두 쪽을 잇고, 데이터를 따라가게 하고, 넘기고, 옛 쪽을 정리하는 것 — 만 적는다.
 
 ```
-             ┌──────────── 옛 쪽 (지금 운영) ───────────┐        ┌──────────── 새 쪽 ─────────────┐
- 사용자 ──DNS──▶ nginx ─▶ app ─┬─▶ db (주)  ·10.9.0.11 ─┐      ┌─▶ db (레플리카) ·10.9.0.21
-                              └─▶ redis (주)·10.9.0.12 ─┤ wg1  ├─▶ redis (레플리카)·10.9.0.22
-                                                        └──▶ nginx(중계) 10.9.0.1 ◀──┘
+          ┌─────────────── 옛 쪽 (지금 운영) ───────────────┐          ┌──────────── 새 쪽 ────────────┐
+ 사용자 ─DNS─▶ nginx ─▶ app ─┬─▶ db (주)    ◀──┐                                    db (레플리카)    ·10.9.0.21
+                            └─▶ redis (주) ◀──┤ data-relay(5432·6379)              redis (레플리카) ·10.9.0.22
+                                    옛 nginx ·10.9.0.10 ══ wg1 ══▶ 새 nginx(중계) 10.9.0.1 ◀══ wg1 ══╝
  넘기는 날: 옛 app 멈춤 → 새 db·redis 승격 → 새 app → 옛 nginx는 새 nginx로 TCP 넘김 → DNS 변경
 ```
 
 **왜 이 모양인가**
-- **db·redis는 어느 쪽도 바깥 주소가 없다.** 둘을 직접 이을 수 없어서, 바깥 주소가 있는 새 nginx를 WireGuard
-  중계로 두고 넷이 모두 거기에 *밖에서 안으로* 붙는다(`migration/tunnel.sh`). 옛 쪽은 나가기만 하므로 옛 방화벽·
-  옛 nginx를 바꾸지 않는다. 클라우드가 달라도 같은 절차다. (GCP↔GCP라면 VPC 피어링도 되지만 대역이 겹치면 안 되고
-  GCP 밖에서는 안 된다 — 그래서 쓰지 않는다.)
+- **새 db·redis는 바깥 주소가 없다.** 그래서 바깥 주소가 있는 새 nginx를 WireGuard 중계로 두고, 손님들이 거기에
+  *밖에서 안으로* 붙는다(`migration/tunnel.sh`, 이관 전용 wg1). 클라우드가 달라도 같은 절차다. (GCP↔GCP라면 VPC
+  피어링도 되지만 대역이 겹치면 안 되고 GCP 밖에서는 안 된다 — 그래서 쓰지 않는다.)
+- **옛 db·redis 기계에는 아무것도 깔지 않는다.** 옛 쪽에서 바깥 주소와 WireGuard가 이미 있는 것은 nginx뿐이라,
+  옛 nginx가 손님이 되어 터널로 온 5432·6379를 옛 db·redis로 넘긴다(`migration/data-relay.sh`). 옛 db에서 바뀌는
+  것은 복제 계정과 허용 한 줄뿐이다. 대가로 이관 기간에는 옛 방화벽에 nginx → db·redis 길이 열린다(7절에서 닫음).
+- **운영자 터널 wg0과 섞지 않는다.** wg0 대역은 /admin이 열리는 "운영자 기기"라, 새 db를 거기 넣으면 관리자 화면에
+  닿는다. 같은 도구로 wg1을 따로 띄운다.
 - **넘기기 전에는 옛 db가 주 서버다.** 운영 쓰기가 옛 app → 옛 db로 들어오고, 복제는 쓰기를 받는 쪽에서 따라가는
   쪽으로만 흐른다. 새 쪽을 미리 주 서버로 만들면 운영 DB 요청이 전부 터널을 지나 느려지고 터널이 끊기면 운영이 선다.
-  **주 서버는 넘기는 날 `promote` 한 번에 바뀐다.**
+  **주 서버는 넘기는 날 `promote` 한 번에 바뀐다.** 옛 쪽 재시작은 없다(`wal_level=replica`면).
 - **레플리카에는 앱을 붙일 수 없다**(읽기 전용이라 Flyway부터 실패). 넘기기 전 확인은 레플리카 디스크 스냅샷으로
   만든 사본에서, 푸시·주기 작업을 끄고 한다(4절). 백업(R2)은 비상용이라 이관에 쓰지 않는다.
 
@@ -43,7 +47,7 @@ ossh() { o compute ssh "omnime-prod-$1" --zone "$ZONE" --tunnel-through-iap --co
 nssh() { n compute ssh "omnime-prod-$1" --zone "$ZONE" --tunnel-through-iap --command "$2"; }
 ```
 
-터널 주소(고정, 고치지 않는다): 중계 `10.9.0.1` · 옛 db `.11` · 옛 redis `.12` · 새 db `.21` · 새 redis `.22`.
+터널 주소(고정, 고치지 않는다): 중계(새 nginx) `10.9.0.1` · 옛 nginx `.10` · 새 db `.21` · 새 redis `.22`.
 
 **사람이 하는 것**(에이전트에게 맡기지 않는다): 새 계정·프로젝트 만들기와 결제 연결, `gcloud auth login`·
 `gcloud auth application-default login`(새 계정으로 한 번씩 — 비밀번호를 대화에 쓰지 않는다), DNS 바꾸기,
@@ -114,40 +118,54 @@ nssh redis 'cd /srv/deploy/redis && sudo docker compose up -d --wait'
 
 ## 3. 잇고 따라가게 하기
 
-### 3-1. 터널 (`migration/tunnel.sh`)
+### 3-1. 터널 (`migration/tunnel.sh`) — 옛 쪽은 nginx만
 ```bash
 nssh nginx 'sudo bash /srv/deploy/migration/tunnel.sh hub up'          # 마지막 줄의 hub public key를 적는다
 HUB_KEY=<위 값>
 HUB_IP=$(n compute addresses list --format='value(address)' --filter='name~nginx')
 
-# 옛 db·redis·nginx에도 스크립트를 놓는다(옛 쪽에서 바뀌는 것은 이 파일들과 db·redis의 wg1뿐이다. nginx는 5절 넘김용)
-for role in db redis nginx; do o compute scp --recurse deploy/migration "omnime-prod-$role:/srv/deploy/" --zone "$ZONE" --tunnel-through-iap; done
+# 옛 nginx에 스크립트를 놓는다(넘기는 날 edge-forward도 여기서 쓴다)
+o compute scp --recurse deploy/migration omnime-prod-nginx:/srv/deploy/ --zone "$ZONE" --tunnel-through-iap
 
 join() {  # join <o|n> <role> <이름> <터널 주소>
   local key; key=$(${1}ssh "$2" 'sudo bash /srv/deploy/migration/tunnel.sh guest key')
   nssh nginx "sudo bash /srv/deploy/migration/tunnel.sh hub add $3 $4 $key"
   ${1}ssh "$2" "sudo bash /srv/deploy/migration/tunnel.sh guest up $4 $HUB_IP $HUB_KEY"
 }
-join o db old-db 10.9.0.11;  join o redis old-redis 10.9.0.12
+join o nginx old-nginx 10.9.0.10
 join n db new-db 10.9.0.21;  join n redis new-redis 10.9.0.22
 ```
-확인 — 네 손님 모두 handshake 시각이 0이 아니어야 한다:
+확인 — 세 손님 모두 handshake 시각이 0이 아니어야 한다:
 ```bash
 nssh nginx 'sudo bash /srv/deploy/migration/tunnel.sh hub list'
-nssh db 'ping -c2 10.9.0.11';  nssh redis 'ping -c2 10.9.0.12'
+nssh db 'ping -c2 10.9.0.10'
 ```
 안 되면: 0인 손님의 열쇠를 `hub list`와 대조 → 새 쪽 방화벽에 51821이 있는지(`n compute firewall-rules list`) →
 그 VM이 밖으로 나갈 수 있는지(Cloud NAT).
 
-### 3-2. Postgres — 물리 복제 (`migration/postgres.sh`)
+### 3-2. 옛 nginx에서 옛 db·redis로 넘기기 (`migration/data-relay.sh`)
+옛 방화벽에 이관 동안만 길 두 줄을 연다(옛 쪽 테라폼은 건드리지 않고, 7절에서 지운다):
 ```bash
-ossh db 'sudo bash /srv/deploy/migration/postgres.sh primary-allow 10.9.0.21'   # 옛 db: 복제 계정·허용 줄·슬롯
+o compute firewall-rules create omnime-migration-nginx-to-data --network omnime \
+  --source-tags nginx --target-tags db,redis --allow tcp:5432,tcp:6379
+OLD_DB_IP=$(o compute instances describe omnime-prod-db --zone "$ZONE" --format='value(networkInterfaces[0].networkIP)')
+OLD_REDIS_IP=$(o compute instances describe omnime-prod-redis --zone "$ZONE" --format='value(networkInterfaces[0].networkIP)')
+OLD_NGINX_IP=$(o compute instances describe omnime-prod-nginx --zone "$ZONE" --format='value(networkInterfaces[0].networkIP)')
+ossh nginx "sudo bash /srv/deploy/migration/data-relay.sh on $OLD_DB_IP $OLD_REDIS_IP"
+```
+넘김은 옛 nginx의 터널 주소(10.9.0.10)에서만 듣는다 — 인터넷 쪽으로는 열리지 않는다.
+
+### 3-3. Postgres — 물리 복제 (`migration/postgres.sh`)
+옛 db가 보는 출발지는 옛 nginx의 내부 IP다(넘김을 거쳐 오므로).
+```bash
+o compute scp --recurse deploy/migration omnime-prod-db:/srv/deploy/ --zone "$ZONE" --tunnel-through-iap
+ossh db "sudo bash /srv/deploy/migration/postgres.sh primary-allow $OLD_NGINX_IP"   # 복제 계정·허용 줄·슬롯(reload만)
 # 복제 비밀번호를 옛 db → 새 db로(화면에 안 나온다)
 ossh db 'sudo cat /srv/migration-pg/replication.pass' \
   | nssh db 'sudo install -d -m 700 /srv/migration-pg && sudo tee /srv/migration-pg/replication.pass >/dev/null && sudo chmod 600 /srv/migration-pg/replication.pass'
-nssh db 'sudo bash /srv/deploy/migration/postgres.sh standby-init 10.9.0.11'    # 통째 복사 뒤 레플리카로 기동
+nssh db 'sudo bash /srv/deploy/migration/postgres.sh standby-init 10.9.0.10'    # 통째 복사 뒤 레플리카로 기동
 ```
-통째 복사는 DB 크기만큼 걸린다(2026-11: 아래 기록). 끝나면:
+통째 복사는 DB 크기만큼 걸린다(아래 기록). 끝나면:
 ```bash
 ossh db 'sudo bash /srv/deploy/migration/postgres.sh primary-status'   # lag_bytes가 0 근처, slot active=t
 nssh db 'sudo bash /srv/deploy/migration/postgres.sh standby-status'   # in_recovery=t, status=streaming
@@ -155,10 +173,10 @@ nssh db 'sudo bash /srv/deploy/migration/postgres.sh standby-status'   # in_reco
 **옛 디스크 보호**: 레플리카가 멈춰도 옛 쪽 WAL은 4GB까지만 붙든다. 넘으면 슬롯이 버려지고(`wal_status=lost`)
 레플리카는 `/srv/postgres`를 비우고 standby-init부터 다시 한다. 운영을 지키는 쪽을 골랐다.
 
-### 3-3. Redis (`migration/redis.sh`)
+### 3-3-1. Redis (`migration/redis.sh`)
 ```bash
-nssh redis 'sudo bash /srv/deploy/migration/redis.sh follow 10.9.0.12'
-nssh redis 'sudo bash /srv/deploy/migration/redis.sh status'   # role:slave, master_link_status:up
+nssh redis 'sudo bash /srv/deploy/migration/redis.sh follow 10.9.0.10'
+nssh redis 'sudo bash /srv/deploy/migration/redis.sh status'   # role:slave, master_link_status:up (처음 몇 초는 down)
 ```
 **재시작을 넘지 않는다.** 새 redis 컨테이너가 다시 떴으면 `role:master`로 보인다 — follow를 다시 한다.
 
@@ -220,7 +238,9 @@ n compute disks delete migration-check --zone "$ZONE" -q && n compute snapshots 
 ## 7. 옛 쪽 정리 (지켜본 뒤)
 
 1. 며칠 지켜본 뒤 옛 VM을 **끄기만** 한다(`o compute instances stop ...`) — 되살릴 자리.
-2. 터널을 거둔다: 손님 넷 `tunnel.sh guest down`, 중계 `hub down`, 새 쪽 `apply -var migration_tunnel=false`,
+2. 터널·넘김을 거둔다(넘긴 뒤 바로): 옛 nginx `data-relay.sh off`·`edge-forward.sh`는 DNS가 다 옮긴 뒤 off,
+   `o compute firewall-rules delete omnime-migration-nginx-to-data`, 옛 db `postgres.sh primary-cleanup $OLD_NGINX_IP`,
+   손님 셋 `tunnel.sh guest down`, 중계 `hub down`, 새 쪽 `apply -var migration_tunnel=false`,
    새 db의 `/srv/migration-pg`·각 VM의 `/srv/migration-tunnel` 삭제.
 3. 옛 쪽 종료일 전에 VM·디스크·고정 IP·NAT·시크릿을 지운다(`terraform destroy` — 디스크의 `prevent_destroy`를
    먼저 풀어야 한다).
