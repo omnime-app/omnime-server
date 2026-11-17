@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 서버를 옮기는 동안 새 Redis가 옛 Redis를 따라가게 한다. 절차 전체는 deploy/MIGRATION.md.
 #
-#   새 redis:  sudo bash redis.sh follow <옛 redis 터널 주소>   레플리카가 된다(처음엔 통째로 받는다)
+#   새 redis:  sudo bash redis.sh follow <옛 nginx 터널 주소>   레플리카가 된다(옛 nginx의 data-relay를 거쳐 옛 redis로)
 #              sudo bash redis.sh status                       역할·연결·지연
 #              sudo bash redis.sh promote                      넘기는 날. 혼자 서는 주 서버가 된다
 #   옛 redis:  sudo bash redis.sh status                       따라오는 쪽이 붙었는지
@@ -23,7 +23,7 @@ cli() {
 }
 
 follow() {
-  local primary="${1:?usage: redis.sh follow <옛 redis 터널 주소>}"
+  local primary="${1:?usage: redis.sh follow <옛 nginx 터널 주소>}"
   [[ "$primary" =~ ^10\.9\.0\.[0-9]{1,3}$ ]] || {
     echo "expected a tunnel address (10.9.0.x): $primary" >&2
     exit 1
@@ -57,7 +57,7 @@ follow) follow "$@" ;;
 status) status ;;
 promote) promote ;;
 *)
-  echo "usage: redis.sh follow <옛 redis 터널 주소>|status|promote" >&2
+  echo "usage: redis.sh follow <옛 nginx 터널 주소>|status|promote" >&2
   exit 1
   ;;
 esac

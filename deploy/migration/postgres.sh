@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 서버를 옮기는 동안 Postgres를 물리 복제(스트리밍)로 따라가게 한다. 절차 전체는 deploy/MIGRATION.md.
 #
-#   옛 db (주):     sudo bash postgres.sh primary-allow <새 db 터널 주소>   복제 계정·접속 허용·슬롯
+#   옛 db (주):     sudo bash postgres.sh primary-allow <옛 nginx 내부 IP>  복제 계정·접속 허용·슬롯(연결은 옛 nginx의 data-relay를 거쳐 온다)
 #                   sudo bash postgres.sh primary-status                    따라오는 쪽과 지연
-#                   sudo bash postgres.sh primary-cleanup <새 db 터널 주소> 넘긴 뒤 슬롯·계정·허용 줄 지움
-#   새 db (레플리카): sudo bash postgres.sh standby-init <옛 db 터널 주소>    빈 디스크에 통째 복사 → 레플리카로 기동
+#                   sudo bash postgres.sh primary-cleanup <옛 nginx 내부 IP> 넘긴 뒤 슬롯·계정·허용 줄 지움
+#   새 db (레플리카): sudo bash postgres.sh standby-init <옛 nginx 터널 주소>  빈 디스크에 통째 복사 → 레플리카로 기동
 #                   (그 전에 옛 db의 $PASS_FILE을 새 db 같은 자리로 옮긴다 — MIGRATION.md 3-2)
 #                   sudo bash postgres.sh standby-status
 #                   sudo bash postgres.sh promote                           넘기는 날. 읽기·쓰기 주 서버가 된다
@@ -35,6 +35,13 @@ image() {
   docker compose -f "$COMPOSE_DIR/docker-compose.yml" config --images | head -1
 }
 
+check_ipv4() {
+  [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || {
+    echo "expected an IPv4 address: $1" >&2
+    exit 1
+  }
+}
+
 check_tunnel_ip() {
   [[ "$1" =~ ^10\.9\.0\.[0-9]{1,3}$ ]] || {
     echo "expected a tunnel address (10.9.0.x): $1" >&2
@@ -46,8 +53,9 @@ check_tunnel_ip() {
 # 옛 db
 # ---------------------------------------------------------------------------
 primary_allow() {
-  local standby="${1:?usage: postgres.sh primary-allow <새 db 터널 주소>}"
-  check_tunnel_ip "$standby"
+  # 복제 연결은 옛 nginx의 data-relay가 넘겨 주므로 db가 보는 출발지는 옛 nginx의 내부 IP다.
+  local standby="${1:?usage: postgres.sh primary-allow <옛 nginx 내부 IP>}"
+  check_ipv4 "$standby"
 
   local level
   level="$(psql_root -tAc 'SHOW wal_level')"
@@ -81,7 +89,7 @@ ALTER SYSTEM SET max_slot_wal_keep_size = '$SLOT_WAL_CAP';
 SQL
   } | psql_root -q >/dev/null
 
-  # 이 주소에서 오는 복제만 허락한다. 줄을 이미 넣었으면 다시 넣지 않는다.
+  # 이 주소(옛 nginx)에서 오는 복제 계정만 허락한다. 줄을 이미 넣었으면 다시 넣지 않는다.
   local line="host replication $ROLE_NAME $standby/32 scram-sha-256"
   if ! grep -qxF "$line" "$DATA/pg_hba.conf"; then
     printf '%s\n' "$line" >>"$DATA/pg_hba.conf"
@@ -97,8 +105,8 @@ primary_status() {
 }
 
 primary_cleanup() {
-  local standby="${1:?usage: postgres.sh primary-cleanup <새 db 터널 주소>}"
-  check_tunnel_ip "$standby"
+  local standby="${1:?usage: postgres.sh primary-cleanup <옛 nginx 내부 IP>}"
+  check_ipv4 "$standby"
   psql_root -q <<SQL >/dev/null
 SELECT pg_drop_replication_slot('$SLOT') WHERE EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = '$SLOT' AND NOT active);
 DROP ROLE IF EXISTS $ROLE_NAME;
@@ -117,7 +125,7 @@ SQL
 # 새 db
 # ---------------------------------------------------------------------------
 standby_init() {
-  local primary="${1:?usage: postgres.sh standby-init <옛 db 터널 주소>}"
+  local primary="${1:?usage: postgres.sh standby-init <옛 nginx 터널 주소>}"
   check_tunnel_ip "$primary"
 
   # **빈 디스크에서만 한다.** 이미 데이터가 있으면(새 쪽에서 실수로 initdb가 돌았거나 앞서 받다 멈췄으면)
