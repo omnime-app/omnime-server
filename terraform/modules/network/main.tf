@@ -104,6 +104,25 @@ resource "google_compute_firewall" "internet_to_operator_tunnel" {
   }
 }
 
+# 서버를 옮기는 동안만 여는 터널(deploy/migration/tunnel.sh, wg1). **새 쪽 nginx가 중계가 되어** 옛·새 db·redis가
+# 밖에서 안으로 붙는다. 옛 쪽 기계들은 Cloud NAT 뒤라 출발 주소를 미리 알 수 없어 출발지를 좁히지 않는다 —
+# 운영자 터널과 같은 이유로, 등록된 열쇠가 아니면 WireGuard는 아무 답도 하지 않는다.
+#
+# 평소에는 없다. 이관하는 동안 새 쪽에서만 `-var migration_tunnel=true`로 apply하고, 끝나면 false로 되돌려 닫는다.
+resource "google_compute_firewall" "migration_tunnel" {
+  count = var.migration_tunnel ? 1 : 0
+
+  name          = "${var.name}-allow-migration-tunnel"
+  network       = google_compute_network.this.name
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["nginx"]
+
+  allow {
+    protocol = "udp"
+    ports    = ["51821"]
+  }
+}
+
 # 역할 사이의 길. **출발지를 대역이 아니라 태그로 적는다** — 서브넷 하나를 통째로 허용하면 그 안의
 # 아무 기계나 DB에 닿게 되고, 나중에 VM을 하나 더 넣는 날 그 사실을 아무도 다시 보지 않는다.
 resource "google_compute_firewall" "between_roles" {

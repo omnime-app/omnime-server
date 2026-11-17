@@ -25,3 +25,9 @@ variable "region" {
   type    = string
   default = "asia-northeast3"
 }
+
+# 서버를 다른 계정·프로젝트로 옮기는 동안 새 쪽에서만 true(deploy/MIGRATION.md). 끝나면 false로 apply해 닫는다.
+variable "migration_tunnel" {
+  type    = bool
+  default = false
+}
