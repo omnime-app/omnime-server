@@ -274,6 +274,16 @@ n compute disks delete migration-check --zone "$ZONE" -q && n compute snapshots 
 
 ## 6. 운영자 기기 (/admin)
 
+**먼저 새 nginx에 터널이 떠 있는지 본다.** 열쇠 파일을 옮겨도 터널은 저절로 서지 않는다 — 기동 스크립트는 첫
+부팅에 유닛 파일이 없어 건너뛴다. 2026-11에는 이걸 안 봐서 넘긴 뒤 /admin에 아무도 못 들어갔다(지금은 배포가
+세운다, #600). 손으로 세우기:
+```bash
+nssh nginx 'sudo install -m 644 /srv/deploy/nginx/wireguard/omnime-wireguard.service /etc/systemd/system/ \
+  && sudo systemctl daemon-reload && sudo systemctl enable --now omnime-wireguard.service'
+nssh nginx 'systemctl is-active omnime-wireguard; sudo wg show wg0 | grep -E "public key|listening|peer"'   # 서버 공개 키가 기기 설정의 PublicKey와 같아야 한다
+nssh nginx 'cd /srv/deploy/nginx && sudo docker compose logs --since 5m nginx | grep " /admin" | tail -3'      # 기기를 붙인 뒤 10.8.0.x가 찍히면 된다
+```
+
 운영자 터널 열쇠는 2절에서 그대로 옮겨서 **기기를 다시 등록하지 않는다.** 다만 기기 설정의 `Endpoint`와
 `AllowedIPs`가 nginx의 공개 IP로 적혀 있다 — 각 기기 WireGuard 앱에서 둘을 새 IP로 고친다. 넘기는 동안 옛 IP로
 /admin을 열면 404다(넘김을 타면 출발지가 터널 대역이 아니다).
@@ -329,6 +339,7 @@ dig api.omnime.p-e.kr +noall +answer   # 둘째 칸(TTL)만큼은 옛 IP를 기�
 - redis offset을 두 기계에서 따로 읽어 어긋나 보임 — 5절 주의.
 - 배포 저장소가 서버 하나인 줄 알았는데 랜딩·관리 콘솔도 nginx에 직접 올린다 — 런북 9에 셋 다.
 - 런북에 빠졌던 것: API `iam`·`cloudresourcemanager`, ADC 쿼터 프로젝트, 예산 통화. 런북 1·2·7에 넣음.
+- 넘긴 뒤 운영자 터널(wg0)이 새 nginx에 없었다 — 열쇠 해시만 보고 터널이 떴는지 안 봐서 사용자가 처음 알렸다. 6절에 확인, 배포가 세우게(#600).
 - 레플리카 상태로 GitHub 배포를 돌리면 진짜 설정으로 앱이 떠 푸시가 겹칠 뻔했다 — 덧씌우개를 `docker-compose.override.yml`로 깔아 막았다(4절).
 
 **남은 것**
