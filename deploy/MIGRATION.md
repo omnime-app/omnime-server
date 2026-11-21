@@ -61,12 +61,15 @@ nssh() { n compute ssh "omnime-prod-$1" --zone "$ZONE" --tunnel-through-iap --co
 
 | 런북 | 이관 때 |
 |---|---|
-| 1 인증 | `gcloud auth login`·`gcloud auth application-default login`을 **새 계정**으로. 옛 계정 로그인은 그대로 둔다 |
+| 1 인증 | `gcloud auth login`·`gcloud auth application-default login`을 **새 계정**으로. 옛 계정 로그인은 그대로 둔다. 이어서 `gcloud auth application-default set-quota-project "$NEW_PROJECT"` — 안 하면 Terraform이 403으로 멈춘다 |
+| 2 API | 런북 목록 그대로(`iam`·`cloudresourcemanager` 포함). 빠지면 6에서 `SERVICE_DISABLED` |
 | 4 VPC | `apply -var project_id="$NEW_PROJECT" -var migration_tunnel=true` — 새 nginx에 UDP 51821이 열린다 |
 | 5 시크릿 | 값을 새로 만들지 않고 **옛 쪽에서 그대로 옮긴다**(아래). DB 비밀번호가 다르면 넘긴 뒤 앱이 DB에 못 붙는다 |
-| 6 VM | 그대로. `terraform output internal_ips`를 적어 둔다 |
-| 7 예산 | **첫날** 건다 |
-| 8 DNS·TLS, 9 WIF, 10 배포 | **지금 하지 않는다.** 8은 2절에서 복사로, 9는 넘기는 날, 10은 2절에서 손으로 |
+| 6 VM | 그대로. `terraform output internal_ips`를 적어 둔다. **작은 VM은 기동 스크립트가 5분 넘게 걸린다**(Docker 설치) — `nssh <role> 'sudo journalctl -u google-startup-scripts -f'`로 끝난 것을 보고 2절로 간다 |
+| 7 예산 | **첫날** 건다. 금액은 결제 계정 통화(원화면 `KRW`). 무료 크레딧만 쓰면 건너뛰어도 된다 |
+| 8 DNS·TLS | **하지 않는다.** 2절에서 인증서를 통째 복사한다 |
+| 9 WIF | **미리 만든다**(세 저장소 몫 — 런북 9). 만들기만 하면 옛 쪽에 영향이 없다. GitHub 변수 교체는 4-2절 |
+| 10 배포 | 2절에서 손으로 한 번. 그 뒤로는 4-2절부터 GitHub 배포를 쓴다 |
 
 시크릿 옮기기 — 값은 파이프 안에서만 지나간다:
 ```bash
@@ -189,6 +192,9 @@ nssh nginx 'sudo bash /srv/deploy/migration/tunnel.sh hub list'
 
 ## 4. 넘기기 전 확인 — 사본으로 새 앱 띄우기
 
+말이 둘이라 헷갈린다 — **레플리카**는 새 db VM에서 옛 db를 실시간으로 따라가는 읽기 전용 DB(넘기는 날 승격할 것)이고,
+**사본**은 그 레플리카 디스크를 스냅샷 떠서 새 app VM 안에 따로 띄운 DB(`check-db`, 그 시점에 멈춤, 쓰기 가능, 버릴 것)다.
+
 레플리카 디스크를 스냅샷 → 디스크로 만들어 **새 app VM**에 붙이고, 그 위에서 앱을 푸시·주기 작업 없이 띄운다
 (`migration/app-check.yml`이 끌 것을 다 끈다).
 ```bash
@@ -200,10 +206,37 @@ nssh app 'set -e; sudo mkdir -p /mnt/check && sudo mount /dev/disk/by-id/google-
   cd /srv/deploy/app && sudo docker compose -f docker-compose.yml -f /srv/deploy/migration/app-check.yml up -d'
 nssh app 'for i in $(seq 1 60); do curl -fsS localhost:8080/actuator/health/readiness && exit 0; sleep 5; done; exit 1'
 ```
+**덧씌우개를 기본으로 깐다** — `docker-compose.override.yml`은 compose가 자동으로 읽는다. 그래서 4-2절의 GitHub
+배포(`docker compose up -d`)가 돌아도 앱은 사본에 붙고 푸시·정기 작업·봇은 꺼진 채로 뜬다:
+```bash
+nssh app 'cd /srv/deploy/app && sudo cp /srv/deploy/migration/app-check.yml docker-compose.override.yml && sudo docker compose up -d'
+# 확인 — DB_URL이 check-db, 정기 작업·APNs가 false여야 한다
+nssh app 'cd /srv/deploy/app && sudo docker compose config | grep -E "DB_URL|OMNIME_WORKER_ENABLED|APNS_ENABLED"'
+```
+> **덧씌우개 없이 진짜 설정으로 띄우면 안 된다.** 레플리카에 붙은 앱은 정기 작업이 쓰기에 실패하고, 못 보낸 푸시를
+> 계속 다시 보내 옛 서버와 함께 **같은 사람에게 푸시가 두 번** 간다. 메신저 봇도 둘이 된다.
+
 **실제로 써 보기**: 내 기기 hosts에 `<새 nginx IP> api.omnime.p-e.kr omnime.p-e.kr`를 넣고 로그인·달력·일정 만들기·
 사진 해석·관리 콘솔(운영자 터널은 6절의 새 IP로)을 본다. 끝나면 hosts를 지운다.
 
-치우기 — 사본은 남기지 않는다:
+### 4-1. 이 확인이 못 잡는 것
+사본은 **푸시를 끄고** 뜬다. 그래서 APNs 열쇠를 못 읽는 문제는 여기서 안 보이고 넘기는 날 처음 드러난다(2026-11에
+겪음 — 5절 4단계). 넘기기 전에 열쇠 파일과 **그 폴더** 주인이 컨테이너 사용자(1001)인지 본다:
+```bash
+nssh app 'sudo stat -c "%U %a %n" /srv/secrets /srv/secrets/apns.p8'   # 둘 다 1001(또는 그 이름)이어야 한다
+o compute ssh omnime-prod-app --zone "$ZONE" --tunnel-through-iap --command 'sudo sha256sum /srv/secrets/apns.p8'
+n compute ssh omnime-prod-app --zone "$ZONE" --tunnel-through-iap --command 'sudo sha256sum /srv/secrets/apns.p8'   # 옛과 같아야 한다
+```
+
+### 4-2. GitHub 배포를 새 쪽으로 돌려 한 번 돌려 보기
+덧씌우개를 깐 뒤라면 넘기기 전에 바꿔도 안전하다 — 도메인이 옛 쪽이라 사용자에게 닿지 않는다. 배포 길(키 없는
+로그인 → IAP → 파일 복사 → 기동 → 준비 확인)이 끝까지 도는지 넘기기 전에 본다.
+1. 세 저장소의 GitHub 변수를 새 프로젝트로(런북 9 표).
+2. 서버 `develop → main` release를 한 번 낸다(앱 코드가 그대로여도 된다) → Deploy가 초록이고 새 app 이미지 태그가 바뀌었는지.
+3. 이때부터 **main 머지는 새 쪽으로만 간다.** 앱 코드를 바꾸는 release는 넘긴 뒤에 낸다(옛 쪽에 안 간다).
+4. 배포가 새 db에 백업 타이머를 켠다. 레플리카도 같은 내용이라 R2의 같은 칸을 같은 내용으로 덮는다 — 둬도 된다.
+
+치우기 — **넘기는 날 5절 4단계에서 한다.** 넘기지 않고 접을 때만 여기서:
 ```bash
 nssh app 'cd /srv/deploy/app && sudo docker compose -f docker-compose.yml -f /srv/deploy/migration/app-check.yml down -v && sudo umount /mnt/check'
 n compute instances detach-disk omnime-prod-app --zone "$ZONE" --disk=migration-check
@@ -217,15 +250,25 @@ n compute disks delete migration-check --zone "$ZONE" -q && n compute snapshots 
 | 시각 | 할 일 | 명령 / 확인 |
 |---|---|---|
 | | 1. 옛 app 멈춤 — **여기서부터 끊김** | `ossh app 'cd /srv/deploy/app && sudo docker compose stop'` |
-| | 2. 지연 0 확인 | `primary-status`의 lag_bytes=0, redis 두 쪽 `master_repl_offset`이 같음 |
+| | 2. 지연 0 확인 | `primary-status`의 lag_bytes=0 · redis는 **옛 쪽 `INFO replication` 한 번**에서 `slave0 … offset`과 `master_repl_offset`이 같음(아래 주의) |
 | | 3. 새 db·redis 승격 | `nssh db 'sudo bash /srv/deploy/migration/postgres.sh promote'` · `nssh redis 'sudo bash /srv/deploy/migration/redis.sh promote'` |
-| | 4. 새 app 기동 | `nssh app 'cd /srv/deploy/app && sudo docker compose up -d'` → readiness (4절 명령) |
+| | 4. 새 app을 진짜 DB로 | 덧씌우개 치우고 기동: `nssh app 'cd /srv/deploy/app && sudo rm docker-compose.override.yml && sudo docker compose up -d --remove-orphans'` → `docker compose config`로 `DB_URL`이 새 db 내부 IP인지 → readiness. 이어서 사본 디스크·스냅샷 삭제(4절 치우기에서 `down -v` 뺀 셋) |
 | | 5. 옛 nginx → 새 nginx 넘김 — **끊김 끝** | `ossh nginx "sudo bash /srv/deploy/migration/edge-forward.sh on $HUB_IP"` |
 | | 6. DNS A 레코드 둘을 새 IP로 | `omnime.p-e.kr`, `api.omnime.p-e.kr` → `dig +short`로 확인 |
-| | 7. GitHub 변수 교체(RUNBOOK 9를 새 프로젝트로) | 다음 `main` 머지부터 새 쪽으로 배포 |
-| | 8. 새 db 백업 타이머 켜기 | `nssh db 'sudo systemctl enable --now omnime-backup.timer'` |
+| | 7. GitHub 변수 | 4-2에서 바꿨으면 할 일 없음. 아니면 지금 세 저장소(런북 9 표) |
+| | 8. 새 db 백업 타이머 | 4-2 배포가 켰으면 `systemctl list-timers omnime-backup.timer`로 확인만. 아니면 `enable --now` |
+| | 9. 실제 요청 보기 | `nssh app 'cd /srv/deploy/app && sudo docker compose logs api --since 5m | grep RequestTraceFilter | tail'` — 사용자 요청이 200으로 들어오는지 |
 
-**되돌리기**: 4에서 새 app이 안 뜨면 — 새 db에 아직 아무 쓰기도 없다 — `ossh app '... docker compose up -d'`로
+**redis 지연을 두 기계에서 따로 읽지 않는다.** 옛 주 서버는 10초마다 PING을 복제 흐름에 실어 offset이 계속 오른다.
+옛 쪽을 읽고 몇 초 뒤 새 쪽을 읽으면 수십 바이트 어긋나 보인다(2026-11에 39바이트 차이로 한 번 멈춤). 옛 쪽 한 번의
+`INFO replication`에 든 `slave0:…offset=`과 `master_repl_offset`이 같으면 다 따라온 것이다.
+
+**4단계에서 앱이 안 뜨면** 로그부터: `nssh app 'cd /srv/deploy/app && sudo docker compose logs api --since 5m | grep -E "Caused by|ERROR" | tail'`.
+2026-11에는 `APNs private key is not a readable PKCS#8 EC key … Illegal base64 character 2e`였다 — 열쇠 내용은 같고
+`/srv/secrets` 폴더가 root 0700이라 컨테이너가 못 들어간 것(앱은 못 읽은 경로 문자열을 키로 보고 디코드한다).
+`sudo chown 1001 /srv/secrets && sudo docker compose restart api`로 풀렸고, 기동 스크립트는 고쳤다(#598).
+
+**되돌리기**: 4에서 새 app이 안 뜨고 금방 못 고치면 — 새 db에 아직 아무 쓰기도 없다 — `ossh app '... docker compose up -d'`로
 옛 app을 다시 켜고 끝(DNS·넘김 전이다. 새 db는 standby-init부터 다시). **5 뒤에는 되돌리지 않는다** — 새 db에 들어온
 쓰기를 옛 db로 옮길 길이 없다. 문제는 새 쪽에서 고친다.
 
@@ -237,18 +280,57 @@ n compute disks delete migration-check --zone "$ZONE" -q && n compute snapshots 
 
 ## 7. 옛 쪽 정리 (지켜본 뒤)
 
+**순서 요약** — ① 넘긴 직후 복제·터널 장치를 걷는다 → ② 옛 IP로 오는 연결이 0이면 옛 VM을 **끄기만** 한다 → ③ 옛 쪽
+종료일 전에 지운다. ①②는 되돌릴 수 있고 ③만 못 되돌린다.
+
+옛 IP로 아직 오는지 — 0이면 끌 수 있다:
+```bash
+ossh nginx 'echo $(( $(sudo ss -tn state established "( sport = :443 or sport = :80 )" | wc -l) - 1 ))'
+dig api.omnime.p-e.kr +noall +answer   # 둘째 칸(TTL)만큼은 옛 IP를 기억하는 기기가 있을 수 있다
+```
+
 1. 며칠 지켜본 뒤 옛 VM을 **끄기만** 한다(`o compute instances stop ...`) — 되살릴 자리.
 2. 터널·넘김을 거둔다(넘긴 뒤 바로): 옛 nginx `data-relay.sh off`·`edge-forward.sh`는 DNS가 다 옮긴 뒤 off,
    `o compute firewall-rules delete omnime-migration-nginx-to-data`, 옛 db `postgres.sh primary-cleanup $OLD_NGINX_IP`,
    손님 셋 `tunnel.sh guest down`, 중계 `hub down`, 새 쪽 `apply -var migration_tunnel=false`,
    새 db의 `/srv/migration-pg`·각 VM의 `/srv/migration-tunnel` 삭제.
+   새 쪽 `apply`는 `terraform/envs/shared`에서 `CLOUDSDK_CORE_ACCOUNT=$NEW_ACCOUNT terraform plan -var project_id=$NEW_PROJECT
+   -var migration_tunnel=false -out=…` → 방화벽 한 줄 destroy만 나오는지 보고 apply.
 3. 옛 쪽 종료일 전에 VM·디스크·고정 IP·NAT·시크릿을 지운다(`terraform destroy` — 디스크의 `prevent_destroy`를
-   먼저 풀어야 한다).
+   먼저 풀어야 한다). 옛 쪽 Terraform state가 옛 프로젝트 버킷에 있으므로 **그 버킷은 맨 마지막에** 지운다.
+   옛 쪽 GitHub 배포 자격(WIF 풀·`omnime-*-deploy` 서비스 계정 셋)도 함께 지운다.
 4. **지우지 않는 것: Google OAuth 클라이언트가 든 프로젝트와 그 계정.** Google 로그인·캘린더 연동이 거기 묶여 있어,
    지우면 연동한 사용자 전원이 다시 연결하고 앱 업데이트가 필요하다. 서버와는 무관해서 결제 없이도 돈다.
 
 ## 기록
 
-### 2026-11 GCP 계정 이동
-- 옛 서버 종료 12월 초. 넘기는 날: (적는다) · 통째 복사 걸린 시간: (적는다) · 끊김: (적는다)
-- 걸린 곳: (적는다)
+### 2026-11 GCP 계정 이동 (옛 계정 프로젝트 → 새 계정의 새 프로젝트)
+- 까닭: 옛 계정 프로젝트가 12월 초에 끝난다. 범위 전부(nginx·app·db·redis + 관리 콘솔·랜딩·인증서·운영자 터널).
+- 크기: DB 79MB(회원 124), Redis 키 약 1,000개. Postgres 통째 복사(`standby-init`) **1분 안**.
+- 새 nginx 고정 IP `34.64.56.157`(옛 `34.64.203.235`). 내부 nginx .2 · redis .3 · db .4 · app .5.
+
+| 날짜·시각(KST) | 한 일 |
+|---|---|
+| 11-17 | 새 쪽 세우기(1절)·시크릿 5개·nginx 데이터 복사(2절)·터널·넘김·복제(3절). 사본으로 새 앱 확인(4절) 후 치움 |
+| 11-17~21 | 레플리카 유지. 서버 main 머지 멈춤 |
+| 11-21 낮 | 새 프로젝트에 WIF·배포 계정 셋(런북 9), GitHub 변수 세 저장소 교체. WireGuard 열쇠·기기 2대 해시 옛=새 확인 |
+| 11-21 | 덧씌우개 깔고(4절) release #597 → **새 쪽으로 첫 GitHub 배포 성공** |
+| 18:58 | 옛 app 멈춤 — **끊김 시작** |
+| 18:59 | pg lag 0 · redis offset 같음(따로 읽어 39바이트 어긋나 보여 한 번 멈췄다 — 5절 주의) |
+| 19:00 | 새 db·redis 승격 |
+| 19:00~19:07 | 새 app이 APNs 열쇠 폴더 권한으로 기동 실패 → `chown` 후 UP(5절 4단계 주의) |
+| 19:08 | 옛 nginx `edge-forward on` — **끊김 끝(약 10분)**. 사용자가 DNS 둘을 새 IP로(TTL 300) |
+| 19:10~ | 실제 요청 200, 정기 작업·캘린더 가져오기 동작, 백업 타이머 확인. 사본 디스크·스냅샷 삭제 |
+| 19:20~ | 7절 ①: data-relay off · 옛 방화벽 임시 규칙 삭제 · 옛 db 슬롯·복제 계정 정리 · 터널 손님 셋·중계 down · 새 쪽 `migration_tunnel=false` apply · 이관 파일 삭제 |
+| 19:30~ | 7절 ②: 옛 app·db·redis 끔 → 옛 IP 연결 0 확인 후 옛 nginx도 끔 |
+
+**걸린 곳 · 다음엔**
+- APNs 열쇠 폴더 권한 — 사본 확인은 푸시를 꺼서 못 잡았다. 4-1에 확인 명령, 기동 스크립트 고침(#598).
+- redis offset을 두 기계에서 따로 읽어 어긋나 보임 — 5절 주의.
+- 배포 저장소가 서버 하나인 줄 알았는데 랜딩·관리 콘솔도 nginx에 직접 올린다 — 런북 9에 셋 다.
+- 런북에 빠졌던 것: API `iam`·`cloudresourcemanager`, ADC 쿼터 프로젝트, 예산 통화. 런북 1·2·7에 넣음.
+- 레플리카 상태로 GitHub 배포를 돌리면 진짜 설정으로 앱이 떠 푸시가 겹칠 뻔했다 — 덧씌우개를 `docker-compose.override.yml`로 깔아 막았다(4절).
+
+**남은 것**
+- 운영자 기기 WireGuard 앱의 `Endpoint`·`AllowedIPs`를 새 IP로(6절, 각 기기에서).
+- 7절 ③ 옛 쪽 지우기 — 12월 초 종료 전. 옛 VM 넷은 꺼진 채 남아 있다. OAuth 클라이언트가 든 프로젝트는 지우지 않는다.
