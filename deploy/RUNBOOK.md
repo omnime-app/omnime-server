@@ -28,6 +28,7 @@ brew install terraform
 gcloud auth login                        # gcloud CLI용
 gcloud auth application-default login    # Terraform용 (ADC). 이것 없으면 plan이 실패한다
 gcloud config set project "$PROJECT"
+gcloud auth application-default set-quota-project "$PROJECT"   # 없으면 ADC가 옛/다른 프로젝트 쿼터로 불려 403이 난다
 ```
 
 > `gcloud auth login`만 하고 `terraform plan`을 돌리면
@@ -49,10 +50,13 @@ gcloud services enable \
   logging.googleapis.com \
   monitoring.googleapis.com \
   iamcredentials.googleapis.com \
-  sts.googleapis.com
+  sts.googleapis.com \
+  iam.googleapis.com \
+  cloudresourcemanager.googleapis.com
 ```
 
-`iamcredentials`·`sts`는 9단계 WIF에서 쓴다. 지금 같이 켜 두면 그때 막히지 않는다.
+`iam`·`cloudresourcemanager`는 Terraform이 서비스 계정과 프로젝트 권한을 만들 때 쓴다 — 빠지면 6단계에서
+`SERVICE_DISABLED`로 멈춘다(2026-11 이관에서 겪음). `iamcredentials`·`sts`는 9단계 WIF에서 쓴다. 지금 같이 켜 두면 그때 막히지 않는다.
 활성화 자체는 무료이고 리소스를 만들지 않는다.
 
 ## 3. state 버킷 — 딱 한 번
@@ -149,6 +153,9 @@ gcloud compute ssh omnime-prod-app --zone "$ZONE" --tunnel-through-iap \
 ## 7. 예산 알림 — **첫날 건다**
 
 크레딧은 자동으로 멈추지 않고 90일 뒤 그냥 청구로 넘어간다.
+
+> **금액은 결제 계정 통화로 쓴다.** 원화 결제 계정에 `60USD`를 넣으면 거절된다(`--budget-amount=80000KRW`처럼).
+> 무료 크레딧만 쓰는 동안은 건너뛰어도 되지만, 크레딧이 끝나는 날을 달력에 적어 둔다.
 
 ```bash
 gcloud billing budgets create \
@@ -292,9 +299,39 @@ gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER \
 gh variable set DOCKERHUB_CONSOLE_REPOSITORY --body '<계정>/omnime-console'
 ```
 
-콘솔을 굽는 쪽(`omnime-admin` 저장소)에도 `DOCKERHUB_USERNAME`·`DOCKERHUB_TOKEN` 시크릿과
-`DOCKERHUB_REPOSITORY` 변수가 필요하다. **그 저장소에는 GCP 자격을 두지 않는다** — 레지스트리까지만
-간다. VM에 붙는 자격은 여기 하나뿐이다.
+**VM에 붙는 저장소는 셋이다.** 서버(위) 말고도 랜딩(`omnime-landing`)과 관리 콘솔(`omnime-admin`)이 nginx에
+직접 파일을 올린다. 둘은 nginx 한 대에만 들어가면 되므로 권한을 좁게 준다:
+```bash
+for sa in omnime-landing-deploy omnime-console-deploy; do
+  gcloud iam service-accounts create $sa --display-name="GitHub Actions deploy ($sa)"
+  M="serviceAccount:$sa@${PROJECT}.iam.gserviceaccount.com"
+  for role in roles/compute.viewer roles/iap.tunnelResourceAccessor; do
+    gcloud projects add-iam-policy-binding "$PROJECT" --member="$M" --role="$role" --condition=None
+  done
+  # sudo는 nginx 한 대에서만, 그 VM의 서비스 계정 사용도 그 한 대 것만
+  gcloud compute instances add-iam-policy-binding omnime-prod-nginx --zone "$ZONE" --member="$M" --role=roles/compute.osAdminLogin
+  gcloud iam service-accounts add-iam-policy-binding "omnime-prod-nginx-sa@${PROJECT}.iam.gserviceaccount.com" \
+    --member="$M" --role=roles/iam.serviceAccountUser
+done
+gcloud iam service-accounts add-iam-policy-binding "omnime-landing-deploy@${PROJECT}.iam.gserviceaccount.com" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/omnime-app/omnime-landing"
+gcloud iam service-accounts add-iam-policy-binding "omnime-console-deploy@${PROJECT}.iam.gserviceaccount.com" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/omnime-app/omnime-admin"
+```
+저장소 변수 — 이름이 저장소마다 조금 다르다:
+
+| 저장소 | `GCP_PROJECT_ID` · `GCP_ZONE` · `GCP_WORKLOAD_IDENTITY_PROVIDER` | 서비스 계정 변수 |
+|---|---|---|
+| omnime-server | 위와 같음 | `GCP_DEPLOY_SERVICE_ACCOUNT` = `omnime-deploy@…` |
+| omnime-landing | 위와 같음 | `GCP_DEPLOY_SERVICE_ACCOUNT` = `omnime-landing-deploy@…` |
+| omnime-admin | 위와 같음 | `GCP_CONSOLE_DEPLOY_SERVICE_ACCOUNT` = `omnime-console-deploy@…` |
+
+> 제공자 조건은 저장소 하나(`assertion.repository==…`)로 걸어도 되고, 세 저장소를 쓰면 조직 단위
+> (`assertion.repository_owner_id=='<조직 숫자 ID>'`)로 걸고 저장소는 서비스 계정 바인딩에서 가른다. 지금은 후자다.
+
+콘솔 이미지를 굽는 쪽(`omnime-admin` 저장소)에도 `DOCKERHUB_USERNAME`·`DOCKERHUB_TOKEN` 시크릿과
+`DOCKERHUB_REPOSITORY` 변수가 필요하다. 그 저장소의 GCP 자격(`omnime-console-deploy`)은 위 표대로 nginx 한 대에만
+닿는다 — app·db·redis에 붙는 자격은 서버 저장소의 `omnime-deploy` 하나뿐이다.
 
 ## 10. 배포
 
