@@ -162,9 +162,12 @@ app)
   # **못 읽는 것이 조용히 끝나지 않는다.** ApnsProviderToken은 읽을 수 없는 경로를 "키 내용"으로
   # 보고 그 문자열을 base64로 디코드하려 든다 — 그러면 빈 생성에서 예외가 나고 서버가 아예 뜨지
   # 못한다. /srv/log에 소유자를 맞춰 주는 것과 같은 이유이고, 그쪽보다 실패가 요란하다.
+  #
+  # **폴더도 같이 넘긴다.** 파일만 1001이고 폴더가 root 0700이면 들어가지 못해 결국 못 읽는다 —
+  # 2026-11-21 계정 이관 때 새 VM에서 이렇게 떠 서버가 기동하지 못했다(옛 VM은 손으로 고쳐 둔 상태였다).
   if [ -f "$SECRET_DIR/apns.p8" ]; then
-    chown 1001:1001 "$SECRET_DIR/apns.p8"
-    log "apns.p8 owner set to the container user"
+    chown 1001:1001 "$SECRET_DIR" "$SECRET_DIR/apns.p8"
+    log "apns.p8 and its folder owner set to the container user"
   fi
   ;;
 db)
