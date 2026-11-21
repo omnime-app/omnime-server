@@ -32,3 +32,9 @@ variable "dev_allowed_cidrs" {
   type    = list(string)
   default = []
 }
+
+# 서버를 옮기는 동안만 켠다(deploy/MIGRATION.md). 켜면 nginx에 UDP 51821이 열린다.
+variable "migration_tunnel" {
+  type    = bool
+  default = false
+}

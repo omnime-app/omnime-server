@@ -16,6 +16,8 @@ module "network" {
     "app-to-redis" = { from = "app", to = "redis", port = 6379 }
   }
 
+  migration_tunnel = var.migration_tunnel
+
 }
 
 # Docker Hub의 private 저장소에서 이미지를 당겨 오기 위한 자격.

@@ -1,0 +1,57 @@
+# 넘기기 전에 새 app VM에서 앱을 **운영 데이터의 사본으로** 띄워 보는 compose 덧씌우개. 절차는 deploy/MIGRATION.md 4절.
+#
+#   cd /srv/deploy/app
+#   sudo docker compose -f docker-compose.yml -f /srv/deploy/migration/app-check.yml up -d
+#   ...확인...
+#   sudo docker compose -f docker-compose.yml -f /srv/deploy/migration/app-check.yml down
+#
+# **레플리카에는 붙이지 않는다.** 레플리카는 읽기 전용이라 앱이 기동(Flyway)부터 실패한다. 그래서 새 db의 디스크
+# 스냅샷을 이 VM에 붙여 같은 이미지로 띄운 사본(check-db)에 붙는다. Redis는 빈 것을 쓴다 — 확인하는 사람이
+# 다시 로그인하면 된다.
+#
+# **실제 사용자에게 아무것도 나가지 않게 끈다.** 사본에는 진짜 기기 토큰·연동 토큰이 있다. 정기 작업(다시 보내기·
+# 알림·연동 읽기)이 돌면 같은 사람에게 푸시가 두 번 가고, 메신저 봇이 둘이 되면 같은 메시지를 두 번 처리한다.
+
+services:
+  api:
+    environment:
+      DB_URL: jdbc:postgresql://check-db:5432/omnime
+      REDIS_HOST: check-redis
+      # 해석·다시 보내기·알림·연동 읽기 등 주기 작업 전부(omnime.worker.enabled).
+      OMNIME_WORKER_ENABLED: "false"
+      APNS_ENABLED: "false"
+      DISCORD_ENABLED: "false"
+      SLACK_ENABLED: "false"
+      WEBEX_ENABLED: "false"
+      NAVER_BAND_ENABLED: "false"
+      SUPPORT_ENABLED: "false"
+    depends_on:
+      check-db:
+        condition: service_healthy
+      check-redis:
+        condition: service_healthy
+
+  check-db:
+    # 레플리카와 같은 이미지. 판이 다르면 사본 디렉터리를 못 연다.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: omnime
+      POSTGRES_USER: omnime
+    # 스냅샷 디스크를 /mnt/check에 붙였고, db VM에서 /srv였던 자리라 데이터는 그 아래 postgres/다.
+    volumes:
+      - /mnt/check/postgres:/var/lib/postgresql/data
+    command: >
+      postgres -c shared_buffers=64MB -c max_connections=25
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omnime -d omnime"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  check-redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
